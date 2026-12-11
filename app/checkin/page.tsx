@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { signOut } from "@/app/auth/actions";
 import CheckinForm from "@/components/CheckinForm";
+import Nav from "@/components/Nav";
 import { restLeft, todayCentral, type Member } from "@/lib/rules";
 import { createAdminClient, createClient, getUser } from "@/lib/supabase/server";
 
@@ -51,7 +52,7 @@ export default async function CheckinPage() {
   else if (checkin?.type === "excuse" && checkin.excuse_status === "rejected") status = "Excuse rejected.";
 
   return (
-    <main className="mx-auto flex w-full max-w-[64rem] flex-1 flex-col justify-center px-6 py-16">
+    <main className="mx-auto flex w-full max-w-[64rem] flex-1 flex-col justify-center px-6 pt-10 pb-28">
       <h1 className="font-display text-7xl font-black leading-none text-gold">
         {profile.streak === 0 ? "Day 0. Start." : `Day ${profile.streak}.`} 🔥
       </h1>
@@ -64,6 +65,7 @@ export default async function CheckinPage() {
       <form action={signOut} className="mt-10">
         <button className="min-h-[52px] border-2 border-white px-6 font-display text-2xl font-black text-white" type="submit">Sign out</button>
       </form>
+      <Nav />
     </main>
   );
 }
