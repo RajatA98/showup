@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { XIcon } from "@phosphor-icons/react";
 
 interface ExcusePanelProps {
   name: string;
@@ -37,53 +38,40 @@ export default function ExcusePanel({
   }, [open]);
 
   return (
-    <div className="border-2 border-line p-4">
-      <div className="flex gap-4">
+    <div className="rounded-[12px] bg-raised p-3">
+      <div className="flex gap-3">
         {photoUrl ? (
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="shrink-0 border-2 border-line"
+            className="shrink-0 overflow-hidden rounded-[12px]"
             aria-label={`Open ${name}'s photo full size`}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photoUrl} alt={`${name}'s evidence`} className="block h-20 w-20 object-cover" />
+            <img src={photoUrl} alt={`${name}'s evidence`} className="block h-20 w-20 bg-surface object-cover" />
           </button>
         ) : null}
-        <dl className="min-w-0 flex-1 space-y-1">
-          <div className="statline">
-            <dt>Reason</dt>
-            <span className="leader" aria-hidden="true" />
-            <dd className="font-display text-lg font-black">{REASON_TEXT[reason]}</dd>
-          </div>
-          <div>
-            <dt className="sr-only">Note</dt>
-            <dd className="break-words">{note}</dd>
-          </div>
+        <dl className="min-w-0 flex-1">
+          <dt className="sr-only">Reason</dt>
+          <dd>
+            <span className="chip">{REASON_TEXT[reason]}</span>
+          </dd>
+          <dt className="sr-only">Note</dt>
+          <dd className="mt-2 break-words text-[0.9375rem] leading-snug">{note}</dd>
         </dl>
       </div>
 
       {canRule ? (
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={onApprove}
-            disabled={busy}
-            className="font-display min-h-[52px] border-2 border-paper px-4 text-xl font-black text-paper disabled:opacity-50"
-          >
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button type="button" onClick={onApprove} disabled={busy} className="btn btn-secondary">
             Approve
           </button>
-          <button
-            type="button"
-            onClick={onCallBs}
-            disabled={busy}
-            className="font-display min-h-[52px] bg-gold px-4 text-xl font-black text-ink disabled:opacity-50"
-          >
+          <button type="button" onClick={onCallBs} disabled={busy} className="btn btn-primary">
             Call BS
           </button>
         </div>
       ) : (
-        <p className="mt-4 text-mute">Pending. Your group will decide.</p>
+        <p className="mt-3 text-[0.9375rem] text-mute">Pending. Your group will decide.</p>
       )}
 
       {open && photoUrl ? (
@@ -91,18 +79,23 @@ export default function ExcusePanel({
           role="dialog"
           aria-modal="true"
           aria-label={`${name}'s photo`}
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-ink/95 p-5"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-5 backdrop-blur"
           onClick={() => setOpen(false)}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photoUrl} alt={`${name}'s evidence, full size`} className="max-h-[80vh] max-w-full" />
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="font-display mt-4 min-h-[52px] border-2 border-paper px-6 text-xl font-black"
+            aria-label="Close"
+            className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-raised text-fg"
           >
-            Close
+            <XIcon size={20} aria-hidden="true" />
           </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={photoUrl}
+            alt={`${name}'s evidence, full size`}
+            className="max-h-[80vh] max-w-full rounded-[12px]"
+          />
         </div>
       ) : null}
     </div>

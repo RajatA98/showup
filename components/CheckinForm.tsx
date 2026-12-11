@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { BarbellIcon, CameraIcon, GlobeIcon, LockIcon, MoonIcon, ThermometerIcon, XIcon } from "@phosphor-icons/react";
 import { checkIn, type CheckInResult } from "@/app/checkin/actions";
 import { createClient } from "@/lib/supabase/client";
 import { resizeToJpeg } from "@/lib/photo";
@@ -13,6 +14,7 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
   const [caption, setCaption] = useState("");
   const [reason, setReason] = useState<"sick" | "injured">("sick");
   const [note, setNote] = useState("");
+  const [isPublic, setIsPublic] = useState(false);
   const [preview, setPreview] = useState("");
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
@@ -59,6 +61,7 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
         caption: kind === "gym" ? caption : undefined,
         reason: kind === "excuse" ? reason : undefined,
         note: kind === "excuse" ? note : undefined,
+        isPublic: kind === "gym" && isPublic,
       });
       if (!result.ok) {
         setMessage(result.message);
@@ -72,65 +75,98 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
     }
   }
 
+  const kinds: { value: Kind; label: string; Icon: typeof BarbellIcon }[] = [
+    { value: "gym", label: "Gym", Icon: BarbellIcon },
+    { value: "rest", label: "Rest", Icon: MoonIcon },
+    { value: "excuse", label: "Excuse", Icon: ThermometerIcon },
+  ];
+
   return (
-    <form onSubmit={submit} className="mt-8 flex flex-col gap-6">
+    <form onSubmit={submit} className="flex flex-col gap-5">
       <fieldset>
-        <legend className="mb-3">Check-in type</legend>
-        <div className="grid grid-cols-3 gap-3">
-          {(["gym", "rest", "excuse"] as const).map((option) => (
-            <button key={option} type="button" aria-pressed={kind === option}
-              onClick={() => { setKind(option); setMessage(""); }}
-              className={`aspect-square border-2 font-display text-2xl font-black uppercase ${kind === option ? "border-gold bg-gold text-ink" : "border-white bg-black text-white"}`}>
-              {option === "gym" ? "Gym" : option === "rest" ? "Rest" : "Excuse"}
-            </button>
-          ))}
+        <legend className="field-label">Check-in type</legend>
+        <div className="flex rounded-full bg-surface p-1">
+          {kinds.map(({ value, label, Icon }) => {
+            const blocked = value === "rest" && restDaysLeft === 0;
+            return (
+              <button key={value} type="button" disabled={blocked} aria-pressed={kind === value}
+                onClick={() => { setKind(value); setMessage(""); }}
+                className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${kind === value ? "bg-fg text-bg" : "text-mute"}`}>
+                <Icon size={18} aria-hidden="true" />{label}
+              </button>
+            );
+          })}
         </div>
+        {restDaysLeft === 0 && <p className="mt-2 text-sm text-mute">No rest days left this week.</p>}
       </fieldset>
 
-      {kind === "rest" ? (
-        restBlocked && <p className="text-shame">No rest days left this week.</p>
-      ) : (
-        <div className="flex flex-col gap-5">
-          <div>
-            <input ref={fileInput} className="sr-only" type="file" accept="image/*" capture="environment"
-              onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} />
-            {preview ? (
-              <div className="flex items-center gap-4">
-                {/* The selected photo is shown as a small preview. */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={preview} alt="Selected check-in photo" className="h-24 w-24 object-cover" />
-                <button type="button" onClick={() => fileInput.current?.click()} className="min-h-[52px] border-2 border-white px-5 font-display text-xl font-black">Retake</button>
-              </div>
-            ) : (
+      {kind !== "rest" && <>
+        <div>
+          <input ref={fileInput} className="sr-only" type="file" accept="image/*" capture="environment"
+            onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} />
+          {preview ? (
+            <div className="relative aspect-[4/5] overflow-hidden rounded-[20px] border border-line-strong bg-raised">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={preview} alt="Selected check-in photo" className="h-full w-full object-cover" />
               <button type="button" onClick={() => fileInput.current?.click()}
-                className="flex aspect-square w-full max-w-56 items-center justify-center border-2 border-white font-display text-2xl font-black">Take photo</button>
-            )}
-          </div>
-          {kind === "gym" ? (
-            <label className="flex flex-col gap-2">Caption (optional)
-              <textarea value={caption} onChange={(event) => setCaption(event.target.value)} maxLength={140} rows={3}
-                className="border-2 border-white bg-black p-3 text-white outline-none focus-visible:outline-gold" />
-            </label>
+                className="absolute right-3 top-3 inline-flex min-h-10 items-center gap-1.5 rounded-full bg-bg/85 px-4 text-sm font-medium backdrop-blur-sm">
+                <XIcon size={16} aria-hidden="true" /> Retake
+              </button>
+            </div>
           ) : (
-            <>
-              <label className="flex flex-col gap-2">Reason
-                <select value={reason} onChange={(event) => setReason(event.target.value as "sick" | "injured")}
-                  className="min-h-[52px] border-2 border-white bg-black px-3 text-white">
-                  <option value="sick">Sick</option><option value="injured">Injured</option>
-                </select>
-              </label>
-              <label className="flex flex-col gap-2">Note
-                <textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={80} required placeholder="Thermometer, 101.2" rows={3}
-                  className="border-2 border-white bg-black p-3 text-white placeholder:text-mute outline-none focus-visible:outline-gold" />
-              </label>
-            </>
+            <button type="button" onClick={() => fileInput.current?.click()}
+              className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 rounded-[20px] border border-dashed border-line-strong bg-surface text-mute">
+              <CameraIcon size={32} aria-hidden="true" />
+              <span className="font-medium">Take photo</span>
+            </button>
           )}
-          {photo && <p>Everyone on Showup can see this photo.</p>}
         </div>
-      )}
-      {message && <p role="alert" className="text-shame">{message}</p>}
-      <button type="submit" disabled={pending || requiredMissing || restBlocked}
-        className="min-h-[52px] w-full bg-gold px-6 font-display text-2xl font-black text-ink disabled:cursor-not-allowed disabled:opacity-60">
+
+        {kind === "gym" ? <>
+          <label>
+            <span className="field-label">Caption <span className="text-dim">(optional)</span></span>
+            <textarea value={caption} onChange={(event) => setCaption(event.target.value)} maxLength={140} rows={3} className="field" />
+          </label>
+          <section className="card divide-y divide-line px-4">
+            <div className="flex items-start gap-3 py-3">
+              <LockIcon size={20} className="mt-0.5 shrink-0 text-mute" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">Your groups</p>
+                <p className="text-xs text-mute">Always. This is where the streak counts.</p>
+              </div>
+              <input type="checkbox" checked disabled aria-label="Share with your groups" className="mt-1 accent-ember" />
+            </div>
+            <label className="flex items-start gap-3 py-3">
+              <GlobeIcon size={20} className="mt-0.5 shrink-0 text-mute" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">Public</span>
+                <span className="block text-xs text-mute">Also show this post in the Workouts feed.</span>
+              </span>
+              <input type="checkbox" checked={isPublic} onChange={(event) => setIsPublic(event.target.checked)} aria-label="Show this post in Workouts" className="mt-1 accent-ember" />
+            </label>
+          </section>
+        </> : <>
+          <fieldset>
+            <legend className="field-label">Reason</legend>
+            <div className="flex gap-2">
+              {(["sick", "injured"] as const).map((value) => (
+                <button key={value} type="button" aria-pressed={reason === value} onClick={() => setReason(value)}
+                  className={`rounded-full border px-4 py-2 text-sm font-medium ${reason === value ? "border-ember bg-ember-soft text-ember" : "border-line-strong text-mute"}`}>
+                  {value === "sick" ? "Sick" : "Injured"}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <label>
+            <span className="field-label">Note</span>
+            <textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={80} required placeholder="Thermometer, 101.2" rows={3} className="field" />
+          </label>
+        </>}
+        {photo && <p className="text-sm text-mute">{kind === "gym" && isPublic ? "Everyone on Showup can see this photo." : "Only your groups can see this photo."}</p>}
+      </>}
+
+      {message && <p role="alert" className="field-error">{message}</p>}
+      <button type="submit" disabled={pending || requiredMissing || restBlocked} className="btn btn-primary btn-block">
         {pending ? "Posting" : "Post check-in"}
       </button>
     </form>

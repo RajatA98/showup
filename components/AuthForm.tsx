@@ -15,10 +15,10 @@ export default function AuthForm({ mode, next }: AuthFormProps) {
     <form action={formAction} className="mt-8 flex flex-col gap-5">
       {next && <input type="hidden" name="next" value={next} />}
       {isSignup && (
-        <label className="flex flex-col gap-2">
-          <span>Name</span>
+        <label>
+          <span className="field-label">Name</span>
           <input
-            className="min-h-[52px] border-2 border-white bg-black px-4 text-base text-white outline-none focus-visible:outline-gold"
+            className="field"
             name="name"
             type="text"
             maxLength={20}
@@ -28,10 +28,10 @@ export default function AuthForm({ mode, next }: AuthFormProps) {
           />
         </label>
       )}
-      <label className="flex flex-col gap-2">
-        <span>Email</span>
+      <label>
+        <span className="field-label">Email</span>
         <input
-          className="min-h-[52px] border-2 border-white bg-black px-4 text-base text-white outline-none focus-visible:outline-gold"
+          className="field"
           name="email"
           type="email"
           required
@@ -39,10 +39,10 @@ export default function AuthForm({ mode, next }: AuthFormProps) {
           inputMode="email"
         />
       </label>
-      <label className="flex flex-col gap-2">
-        <span>Password</span>
+      <label>
+        <span className="field-label">Password</span>
         <input
-          className="min-h-[52px] border-2 border-white bg-black px-4 text-base text-white outline-none focus-visible:outline-gold"
+          className="field"
           name="password"
           type="password"
           minLength={6}
@@ -52,7 +52,7 @@ export default function AuthForm({ mode, next }: AuthFormProps) {
         />
       </label>
       {state.error && (
-        <p role="alert" className="text-shame">
+        <p role="alert" className="field-error">
           {state.error === "email-used" ? <>That email already has an account. <Link className="underline" href="/login">Sign in.</Link></>
             : state.error === "password-short" ? "Password needs at least 6 characters."
               : state.error === "credentials" ? "Wrong email or password."
@@ -60,16 +60,16 @@ export default function AuthForm({ mode, next }: AuthFormProps) {
         </p>
       )}
       <button
-        className="min-h-[52px] w-full bg-gold px-6 font-display text-2xl font-black text-ink disabled:cursor-wait disabled:opacity-60"
+        className="btn btn-primary btn-block"
         type="submit"
         disabled={pending}
       >
         {pending ? (isSignup ? "Signing up" : "Signing in") : (isSignup ? "Sign up" : "Sign in")}
       </button>
       {isSignup ? (
-        <p className="text-mute">Already a member? <Link className="text-white underline" href="/login">Sign in.</Link></p>
+        <p className="text-mute">Already a member? <Link className="underline" href="/login">Sign in.</Link></p>
       ) : (
-        <p className="text-mute">New here? <Link className="text-white underline" href="/signup">Sign up.</Link></p>
+        <p className="text-mute">New here? <Link className="underline" href="/signup">Sign up.</Link></p>
       )}
     </form>
   );

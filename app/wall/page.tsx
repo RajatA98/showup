@@ -1,5 +1,5 @@
-import Nav from "@/components/Nav";
 import WallFeed, { type WallRow } from "@/components/WallFeed";
+import AppShell from "@/components/ui/AppShell";
 import { SEEDED_WALL } from "@/lib/seed";
 import { createClient, getUser } from "@/lib/supabase/server";
 
@@ -37,13 +37,9 @@ export default async function WallPage() {
         }));
 
   return (
-    <>
-      <main className="mx-auto w-full max-w-[64rem] px-5 pb-28 pt-6 md:px-8 md:pt-10">
-        <h1 className="font-display text-6xl font-black leading-none md:text-7xl">Wall of Shame</h1>
-        <p className="mt-2 text-mute">Everyone who missed a day.</p>
-        <WallFeed initial={rows} isAdmin={profile?.is_admin === true} />
-      </main>
-      <Nav signedIn={Boolean(user)} />
-    </>
+    <AppShell active="wall" signedIn={Boolean(user)} title="Wall of Shame">
+      <p className="-mt-2 text-[0.9375rem] text-mute">Everyone who missed a day.</p>
+      <WallFeed initial={rows} isAdmin={profile?.is_admin === true} />
+    </AppShell>
   );
 }

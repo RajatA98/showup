@@ -10,6 +10,7 @@ export type CheckInInput = {
   caption?: string;
   reason?: string;
   note?: string;
+  isPublic?: boolean;
 };
 export type CheckInResult = { ok: true } | { ok: false; message: string };
 
@@ -48,6 +49,7 @@ export async function checkIn(input: CheckInInput): Promise<CheckInResult> {
       day: today,
       type,
       photo_path: input.photoPath ?? null,
+      is_public: type === "gym" && input.isPublic === true,
       caption: type === "gym" ? clip(input.caption ?? "", 140) || null : null,
       excuse_reason: type === "excuse" ? input.reason as ExcuseReason : null,
       excuse_note: type === "excuse" ? clip(input.note ?? "", 80) : null,
@@ -67,7 +69,8 @@ export async function checkIn(input: CheckInInput): Promise<CheckInResult> {
     }).eq("id", user.id);
     if (updateError) return failure();
     revalidatePath("/checkin");
-    revalidatePath("/board");
+    revalidatePath("/workouts");
+    revalidatePath("/friends", "layout");
     return { ok: true };
   } catch {
     return failure();

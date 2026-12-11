@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { isUuid, sharesGroup } from "@/lib/groups";
 import { writeReport } from "@/lib/report";
 import { applyMiss, buildCard, todayCentral, type Member } from "@/lib/rules";
 import { createAdminClient, getUser } from "@/lib/supabase/server";
@@ -27,7 +28,7 @@ function toMember(p: ProfileRow): Member {
 }
 
 function revalidateAll() {
-  revalidatePath("/board");
+  revalidatePath("/friends", "layout");
   revalidatePath("/wall");
   revalidatePath("/checkin");
 }
@@ -86,11 +87,25 @@ async function isAdmin(admin: Admin, userId: string): Promise<boolean> {
 export async function rule(checkinId: string, verdict: "approve" | "reject"): Promise<ActionResult> {
   const user = await getUser();
   if (!user) return { ok: false, message: "Sign in first." };
-  if (typeof checkinId !== "string" || (verdict !== "approve" && verdict !== "reject")) {
+  if (!isUuid(checkinId) || (verdict !== "approve" && verdict !== "reject")) {
     return { ok: false, message: FAILED };
   }
 
   const admin = createAdminClient();
+
+  // Only someone who shares a group with the filer may rule.
+  const { data: target } = await admin
+    .from("checkins")
+    .select("user_id")
+    .eq("id", checkinId)
+    .eq("type", "excuse")
+    .maybeSingle<{ user_id: string }>();
+  if (!target) return { ok: false, message: "Already ruled." };
+  if (target.user_id === user.id || !(await sharesGroup(admin, user.id, target.user_id))) {
+    return { ok: false, message: "Only friends in the same group can rule." };
+  }
+
+  // The single guarded update: still pending, not your own. The first ruling is final.
   const { data: rows, error } = await admin
     .from("checkins")
     .update({
@@ -165,4 +180,45 @@ export async function hideCard(cardId: string): Promise<ActionResult> {
 
   revalidatePath("/wall");
   return { ok: true };
+}
+
+/**
+ * Short-lived signed URLs for pending excuse photos, keyed by check-in id.
+ * Only signed for a viewer who shares a group with the filer. The bucket is private.
+ */
+export async function signExcusePhotos(checkinIds: string[]): Promise<Record<string, string>> {
+  const user = await getUser();
+  if (!user || !Array.isArray(checkinIds)) return {};
+  const ids = checkinIds.filter(isUuid).slice(0, 50);
+  if (ids.length === 0) return {};
+
+  const admin = createAdminClient();
+  const { data: rows } = await admin
+    .from("checkins")
+    .select("id, user_id, photo_path")
+    .in("id", ids)
+    .eq("type", "excuse")
+    .not("photo_path", "is", null)
+    .returns<{ id: string; user_id: string; photo_path: string }[]>();
+  if (!rows || rows.length === 0) return {};
+
+  const { data: mine } = await admin.from("memberships").select("group_id").eq("user_id", user.id);
+  const groupIds = (mine ?? []).map((m: { group_id: string }) => m.group_id);
+  if (groupIds.length === 0) return {};
+  const { data: mates } = await admin
+    .from("memberships")
+    .select("user_id")
+    .in("group_id", groupIds)
+    .in("user_id", [...new Set(rows.map((r) => r.user_id))]);
+  const allowed = new Set((mates ?? []).map((m: { user_id: string }) => m.user_id));
+
+  const entries = await Promise.all(
+    rows
+      .filter((r) => allowed.has(r.user_id))
+      .map(async (r) => {
+        const { data } = await admin.storage.from("checkins").createSignedUrl(r.photo_path, 3600);
+        return [r.id, data?.signedUrl ?? ""] as const;
+      }),
+  );
+  return Object.fromEntries(entries.filter(([, url]) => url));
 }

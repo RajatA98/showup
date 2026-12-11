@@ -1,50 +1,159 @@
 @import "tailwindcss";
 
-@theme inline {
-  --color-ink: #000000;
+/*
+  Showup design tokens. Light canvas, black top band, black buttons. Orange (ember) is only for streaks.
+  Radius rule: cards 20px, inputs and small tiles 12px, buttons and chips fully round.
+*/
+@theme {
+  --color-bg: #fafafa;
+  --color-surface: #ffffff;
+  --color-raised: #f1f1f2;
+  --color-line: #e6e6e6;
+  --color-line-strong: #cfcfd3;
+  --color-fg: #0c0c0e;
+  --color-mute: #5c5c63;
+  --color-dim: #76767d;
+  --color-ember: #d9480f;
+  --color-ember-soft: #fdeee6;
+  --color-shame: #d12a37;
+  --color-shame-soft: #fdecee;
+  --color-ok: #177a3c;
+  --color-ok-soft: #e8f6ec;
+  --color-band: #0c0c0e;
+
+  /* Old names kept as aliases. Do not use in new code. */
+  --color-gold: #d9480f;
+  --color-ink: #0c0c0e;
   --color-paper: #ffffff;
-  --color-gold: #ffc400;
-  --color-shame: #e10600;
-  --color-mute: #8a8a8a;
-  --color-line: #2b2b2b;
-  --font-display: var(--font-big-shoulders), "Arial Narrow", sans-serif;
-  --font-type: var(--font-courier-prime), "Courier New", monospace;
+
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-display: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-type: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+}
+
+/*
+  Dark scope. Put class "on-dark" on an element and every token inside it flips.
+  Used for the top band and for Wall of Shame cards, the only dark surfaces.
+*/
+.on-dark {
+  --color-bg: #0c0c0e;
+  --color-surface: #0c0c0e;
+  --color-raised: #1c1c20;
+  --color-line: rgb(255 255 255 / 0.14);
+  --color-line-strong: rgb(255 255 255 / 0.3);
+  --color-fg: #ffffff;
+  --color-mute: rgb(255 255 255 / 0.68);
+  --color-dim: rgb(255 255 255 / 0.5);
+  --color-ember: #ff7a45;
+  --color-ember-soft: rgb(255 122 69 / 0.16);
+  --color-shame: #ff6b75;
+  --color-shame-soft: rgb(255 107 117 / 0.16);
+  --color-ok: #5ad17f;
+  --color-ok-soft: rgb(90 209 127 / 0.16);
+  color: var(--color-fg);
 }
 
 html {
-  background: #000000;
-  color: #ffffff;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  color-scheme: light;
 }
 
 body {
-  background: #000000;
-  color: #ffffff;
-  font-family: var(--font-courier-prime), "Courier New", monospace;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
   font-size: 16px;
-  line-height: 1.45;
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+  -webkit-tap-highlight-color: transparent;
 }
 
 :focus-visible {
-  outline: 3px solid #ffc400;
+  outline: 2px solid var(--color-ember);
   outline-offset: 2px;
 }
 
-/* A stat line: label on the left, value on the right, dotted leader between. */
-.statline {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-}
-.statline > .leader {
-  flex: 1;
-  border-bottom: 2px dotted currentColor;
-  opacity: 0.35;
-  transform: translateY(-0.25em);
+@layer components {
+  /* Buttons: fully round, 48px tall, one line. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 48px;
+    padding: 0 1.25rem;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 0.9375rem;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    transition: transform 120ms ease, background-color 120ms ease, opacity 120ms ease;
+    cursor: pointer;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+  .btn-primary { background: var(--color-fg); color: var(--color-bg); }
+  .btn-primary:hover:not(:disabled) { opacity: 0.86; }
+  .btn-secondary { background: var(--color-surface); color: var(--color-fg); border: 1px solid var(--color-line-strong); }
+  .btn-secondary:hover:not(:disabled) { background: var(--color-raised); }
+  .btn-ghost { color: var(--color-mute); min-height: 40px; padding: 0 0.75rem; }
+  .btn-ghost:hover:not(:disabled) { color: var(--color-fg); }
+  .btn-danger { background: var(--color-shame-soft); color: var(--color-shame); }
+  .btn-block { width: 100%; }
+  .btn-sm { min-height: 36px; padding: 0 0.875rem; font-size: 0.8125rem; }
+
+  /* Surfaces */
+  /* A Wall of Shame card or any block that should read as dark: add "on-dark". */
+  .card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: 20px;
+  }
+
+  /* Form fields: label above, 12px radius, 16px text so phones do not zoom. */
+  .field-label { display: block; font-size: 0.8125rem; font-weight: 500; color: var(--color-mute); margin-bottom: 0.375rem; }
+  .field {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 0.875rem;
+    border-radius: 12px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-line-strong);
+    color: var(--color-fg);
+    font-size: 1rem;
+  }
+  textarea.field { padding: 0.75rem 0.875rem; min-height: 88px; }
+  .field::placeholder { color: var(--color-dim); }
+  .field:focus { outline: none; border-color: var(--color-fg); }
+  .field-error { font-size: 0.8125rem; color: var(--color-shame); margin-top: 0.375rem; }
+
+  /* Small round label for status. Sentence case, never tracked caps. */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    height: 24px;
+    padding: 0 0.5rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    background: var(--color-raised);
+    color: var(--color-mute);
+  }
+  .chip-ember { background: var(--color-ember-soft); color: var(--color-ember); }
+  .chip-shame { background: var(--color-shame-soft); color: var(--color-shame); }
+  .chip-ok { background: var(--color-ok-soft); color: var(--color-ok); }
+
+  /* Numbers in stats use tabular figures so they line up. */
+  .num { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+  /* Label and value on one row, used on Wall of Shame cards. */
+  .statline { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0.5rem 0; }
+  .statline > .leader { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
-  }
+  * { animation: none !important; transition: none !important; }
 }

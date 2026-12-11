@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import BoardRow from "@/components/BoardRow";
 import ExcusePanel from "@/components/ExcusePanel";
@@ -54,11 +55,6 @@ function prefersReducedMotion(): boolean {
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
 }
-
-const primaryBtn =
-  "font-display inline-flex min-h-[52px] w-full items-center justify-center bg-gold px-6 text-xl font-black text-ink disabled:bg-line disabled:text-mute sm:w-auto";
-const secondaryBtn =
-  "font-display inline-flex min-h-[52px] w-full items-center justify-center border-2 border-paper px-6 text-xl font-black text-paper sm:w-auto";
 
 export default function DemoBoard() {
   const [scenario, setScenario] = useState<Scenario>("excuse");
@@ -176,142 +172,140 @@ export default function DemoBoard() {
   const marcusPending = marcus.status === "pending" && !marcus.excused && !marcus.member.onWall;
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-5 pb-16 pt-4">
-      <nav className="flex items-center justify-between text-sm">
-        <Link href="/" className="underline underline-offset-4">
-          Back
+    <div className="mx-auto flex min-h-[100dvh] w-full max-w-[30rem] flex-col">
+      <header className="on-dark sticky top-0 z-20 flex h-14 items-center justify-between bg-bg px-2">
+        <Link href="/" aria-label="Back" className="btn btn-ghost">
+          <ArrowLeftIcon size={20} aria-hidden="true" />
         </Link>
-        <span className="text-mute">Demo. Nothing is saved.</span>
-      </nav>
+        <span className="chip mr-2">Demo. Nothing is saved.</span>
+      </header>
 
-      <h1 className="font-display mt-6 text-5xl font-black leading-none">{DEMO_GROUP_NAME}</h1>
-      <p className="mt-1 text-mute">Today&apos;s board.</p>
+      <main className="flex-1 px-4 pb-16 pt-5">
+        <h1 className="text-2xl font-semibold tracking-tight">{DEMO_GROUP_NAME}</h1>
+        <p className="text-[0.9375rem] text-mute">Today&apos;s board.</p>
 
-      <div className="mt-5" role="group" aria-label="Scenario">
-        <p className="font-display text-sm font-black uppercase tracking-wider text-mute">
-          Scenario
-        </p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {SCENARIOS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              aria-pressed={scenario === s.id}
-              onClick={() => reset(s.id)}
-              className={`font-display min-h-[44px] border-2 px-3 text-lg font-black ${
-                scenario === s.id ? "border-gold bg-gold text-ink" : "border-line text-paper"
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <ul className="mt-6 border-t-2 border-line">
-        {board.map((row) => {
-          const isMarcus = row.id === "marcus";
-          const isYou = row.id === "you";
-          let children: React.ReactNode = null;
-
-          if (isYou) {
-            children = (
-              <YouPanel
-                scenario={scenario}
-                restLeftCount={youRestLeft}
-                checkedIn={row.status !== "none"}
-                onCheckIn={checkIn}
-              />
+        <div
+          role="group"
+          aria-label="Scenario"
+          className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1"
+        >
+          {SCENARIOS.map((s) => {
+            const on = scenario === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => reset(s.id)}
+                className={`btn btn-sm shrink-0 ${on ? "bg-fg text-bg" : "btn-secondary"}`}
+              >
+                {s.label}
+              </button>
             );
-          } else if (isMarcus && scenario === "excuse" && row.excuse) {
-            if (marcusPending) {
+          })}
+        </div>
+
+        <ul className="card mt-4 divide-y divide-line overflow-hidden">
+          {board.map((row) => {
+            const isMarcus = row.id === "marcus";
+            const isYou = row.id === "you";
+            let children: React.ReactNode = null;
+
+            if (isYou) {
               children = (
-                <div>
-                  <p className="font-display mb-2 text-xl font-black">
-                    Marcus says he is sick. You decide.
-                  </p>
-                  <ExcusePanel
-                    name={row.name}
-                    reason={row.excuse.reason}
-                    note={row.excuse.note}
-                    photoUrl={row.excuse.photoUrl}
-                    canRule
-                    busy={busy}
-                    onApprove={approve}
-                    onCallBs={callBs}
-                  />
-                </div>
+                <YouPanel
+                  scenario={scenario}
+                  restLeftCount={youRestLeft}
+                  checkedIn={row.status !== "none"}
+                  onCheckIn={checkIn}
+                />
               );
-            } else if (row.excused) {
+            } else if (isMarcus && scenario === "excuse" && row.excuse) {
+              if (marcusPending) {
+                children = (
+                  <div>
+                    <p className="mb-2 text-[0.9375rem] font-semibold">
+                      Marcus says he is sick. You decide.
+                    </p>
+                    <ExcusePanel
+                      name={row.name}
+                      reason={row.excuse.reason}
+                      note={row.excuse.note}
+                      photoUrl={row.excuse.photoUrl}
+                      canRule
+                      busy={busy}
+                      onApprove={approve}
+                      onCallBs={callBs}
+                    />
+                  </div>
+                );
+              } else if (row.excused) {
+                children = (
+                  <div className="flex items-center justify-between gap-3 rounded-[12px] bg-raised p-3">
+                    <p className="text-[0.9375rem]">Excuse accepted. Marcus keeps his streak.</p>
+                    <button type="button" onClick={judgeAgain} className="btn btn-secondary btn-sm shrink-0">
+                      Judge again
+                    </button>
+                  </div>
+                );
+              }
+            } else if (row.id === "dre" && scenario === "no_show" && !row.member.onWall) {
               children = (
-                <div className="border-2 border-line p-4">
-                  <p>Excuse accepted. Marcus keeps his streak.</p>
-                  <button type="button" onClick={judgeAgain} className={`${secondaryBtn} mt-3`}>
-                    Judge again
+                <div className="rounded-[12px] bg-raised p-3">
+                  <p className="text-[0.9375rem]">Dre has not checked in. The day is almost over.</p>
+                  <button type="button" onClick={endDay} className="btn btn-primary btn-block mt-3">
+                    End the day
                   </button>
                 </div>
               );
             }
-          } else if (row.id === "dre" && scenario === "no_show" && !row.member.onWall) {
-            children = (
-              <div className="border-2 border-line p-4">
-                <p>Dre has not checked in. The day is almost over.</p>
-                <button type="button" onClick={endDay} className={`${primaryBtn} mt-3`}>
-                  End the day
-                </button>
-              </div>
+
+            return (
+              <BoardRow
+                key={row.id}
+                name={row.name}
+                streak={row.member.streak}
+                status={row.status}
+                onWall={row.member.onWall}
+                isYou={row.isYou}
+                statusLabel={row.excused ? "Excused" : undefined}
+              >
+                {children}
+              </BoardRow>
             );
-          }
+          })}
+        </ul>
 
-          return (
-            <BoardRow
-              key={row.id}
-              name={row.name}
-              streak={row.member.streak}
-              status={row.status}
-              onWall={row.member.onWall}
-              isYou={row.isYou}
-              statusLabel={row.excused ? "Excused" : undefined}
-            >
-              {children}
-            </BoardRow>
-          );
-        })}
-      </ul>
+        {card && !overlayOpen && done ? (
+          <button type="button" onClick={() => setOverlayOpen(true)} className="btn btn-secondary btn-block mt-4">
+            View {card.name}&apos;s card
+          </button>
+        ) : null}
 
-      {card && !overlayOpen && done ? (
-        <button
-          type="button"
-          onClick={() => setOverlayOpen(true)}
-          className="mt-4 underline underline-offset-4"
-        >
-          View {card.name}&apos;s card
-        </button>
-      ) : null}
+        {done ? (
+          <section className="card mt-6 p-5">
+            <p className="text-lg font-semibold">Now it is your turn.</p>
+            <Link href="/signup" className="btn btn-primary btn-block mt-4">
+              Sign up
+            </Link>
+          </section>
+        ) : null}
 
-      {done ? (
-        <section className="mt-10 border-t-2 border-line pt-6">
-          <p className="font-display text-4xl font-black leading-none">Now it is your turn.</p>
-          <Link href="/signup" className={`${primaryBtn} mt-5`}>
-            Sign up
-          </Link>
-        </section>
-      ) : null}
-
-      <div className="mt-10 flex flex-wrap items-center gap-5 text-sm">
-        <button type="button" onClick={() => reset()} className="underline underline-offset-4">
-          Reset demo
-        </button>
-      </div>
+        <div className="mt-6 flex justify-center">
+          <button type="button" onClick={() => reset()} className="btn btn-ghost btn-sm">
+            Reset demo
+          </button>
+        </div>
+      </main>
 
       {overlayOpen && card ? (
         <div
           role="dialog"
           aria-modal="true"
           aria-label={`Wall of Shame card for ${card.name}`}
-          className="fixed inset-0 z-50 overflow-y-auto bg-ink"
+          className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur"
         >
-          <div className="mx-auto flex min-h-full w-full max-w-xl flex-col justify-center px-5 py-8">
+          <div className="mx-auto flex min-h-full w-full max-w-[30rem] flex-col justify-center px-4 py-8">
             <WallCard card={card} revealed={revealed} />
             <div aria-live="polite" className="sr-only">
               {revealed >= ITEMS ? card.report : ""}
@@ -320,14 +314,22 @@ export default function DemoBoard() {
               ref={closeRef}
               type="button"
               onClick={() => setOverlayOpen(false)}
-              className={`${secondaryBtn} mt-6`}
+              className="btn btn-secondary btn-block mt-4"
             >
               Close
             </button>
+            {done ? (
+              <section className="card mt-4 p-5">
+                <p className="text-lg font-semibold">Now it is your turn.</p>
+                <Link href="/signup" className="btn btn-primary btn-block mt-4">
+                  Sign up
+                </Link>
+              </section>
+            ) : null}
           </div>
         </div>
       ) : null}
-    </main>
+    </div>
   );
 }
 
@@ -344,7 +346,8 @@ function YouPanel({
 }) {
   const restLine = (
     <p className="text-sm text-mute">
-      Rest days left: {restLeftCount} of {REST_PER_WEEK}
+      Rest days left: <span className="num">{restLeftCount}</span> of{" "}
+      <span className="num">{REST_PER_WEEK}</span>
     </p>
   );
 
@@ -353,9 +356,9 @@ function YouPanel({
       <div className="space-y-3">
         {restLine}
         {checkedIn ? (
-          <p>Photo posted. Streak extended.</p>
+          <p className="text-[0.9375rem]">Photo posted. Streak extended.</p>
         ) : (
-          <button type="button" onClick={() => onCheckIn("gym")} className={primaryBtn}>
+          <button type="button" onClick={() => onCheckIn("gym")} className="btn btn-primary btn-block">
             Post gym photo
           </button>
         )}
@@ -368,12 +371,12 @@ function YouPanel({
     return (
       <div className="space-y-3">
         {restLine}
-        {checkedIn ? <p>Rest day logged. Streak extended.</p> : null}
+        {checkedIn ? <p className="text-[0.9375rem]">Rest day logged. Streak extended.</p> : null}
         <button
           type="button"
           onClick={() => onCheckIn("rest")}
           disabled={none || checkedIn}
-          className={primaryBtn}
+          className={`btn btn-block ${none || checkedIn ? "btn-secondary" : "btn-primary"}`}
         >
           {none ? "No rest days left this week." : "Take a rest day"}
         </button>

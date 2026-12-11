@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import Avatar from "@/components/ui/Avatar";
+import Streak from "@/components/ui/Streak";
 
 export type BoardRowStatus = "checked_in" | "resting" | "pending" | "none";
 
@@ -20,6 +22,15 @@ const STATUS_TEXT: Record<BoardRowStatus, string> = {
   none: "Nothing yet",
 };
 
+function StatusChip({ status, onWall, label }: { status: BoardRowStatus; onWall?: boolean; label?: string }) {
+  if (onWall) return <span className="chip chip-shame">On the Wall of Shame</span>;
+  if (label) return <span className="chip">{label}</span>;
+  if (status === "none") return <span className="text-xs text-dim">{STATUS_TEXT.none}</span>;
+  const tone = status === "checked_in" ? "chip-ok" : status === "pending" ? "chip-ember" : "";
+  return <span className={`chip ${tone}`}>{STATUS_TEXT[status]}</span>;
+}
+
+/** One person on a group board. Meant to sit in a `.card` list with `divide-y divide-line`. */
 export default function BoardRow({
   name,
   streak,
@@ -30,36 +41,23 @@ export default function BoardRow({
   children,
 }: BoardRowProps) {
   return (
-    <li className={`border-b-2 border-line py-3 ${onWall ? "text-mute" : ""}`}>
-      <div className="flex items-center gap-4">
+    <li className="px-4 py-3">
+      <div className="flex items-center gap-3">
+        <Avatar name={name} dimmed={onWall} />
         <div className="min-w-0 flex-1">
-          <p className="font-display truncate text-3xl font-black leading-none">
-            {name}
-            {isYou && !onWall ? (
-              <span className="ml-2 align-middle text-sm font-bold uppercase tracking-wider text-mute">
-                you
-              </span>
-            ) : null}
+          <p
+            className={`flex items-center gap-2 text-[0.9375rem] font-semibold leading-tight ${
+              onWall ? "text-mute" : ""
+            }`}
+          >
+            <span className="truncate">{name}</span>
+            {isYou && !onWall ? <span className="chip shrink-0">You</span> : null}
           </p>
-          {onWall ? (
-            <p className="font-display mt-1 text-sm font-black tracking-wide text-shame">
-              ON THE WALL OF SHAME
-            </p>
-          ) : (
-            <p className={`mt-1 text-sm ${status === "pending" ? "text-paper" : "text-mute"}`}>
-              {statusLabel ?? STATUS_TEXT[status]}
-            </p>
-          )}
+          <div className="mt-1">
+            <StatusChip status={status} onWall={onWall} label={statusLabel} />
+          </div>
         </div>
-        <p
-          className={`font-display shrink-0 text-4xl font-black leading-none tabular-nums ${
-            onWall ? "text-mute" : "text-gold"
-          }`}
-          aria-label={`Streak ${onWall ? 0 : streak}`}
-        >
-          {onWall ? 0 : streak}
-          {onWall ? null : <span className="ml-1 text-3xl">🔥</span>}
-        </p>
+        <Streak days={onWall ? 0 : streak} dead={onWall} />
       </div>
       {children ? <div className="mt-3">{children}</div> : null}
     </li>

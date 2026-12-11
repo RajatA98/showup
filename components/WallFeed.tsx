@@ -23,7 +23,7 @@ function HideButton({ id, onHidden }: { id: string; onHidden: () => void }) {
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   return (
-    <div className="mt-2">
+    <div className="mt-1">
       <button
         type="button"
         disabled={pending}
@@ -34,11 +34,11 @@ function HideButton({ id, onHidden }: { id: string; onHidden: () => void }) {
             else setMessage(res.message);
           })
         }
-        className="font-display min-h-[44px] border-2 border-line px-4 text-lg font-black text-mute disabled:opacity-50"
+        className="btn btn-ghost btn-sm"
       >
         Hide
       </button>
-      {message ? <p className="mt-1 text-sm text-shame">{message}</p> : null}
+      {message ? <p className="mt-1 text-sm text-shame" role="alert">{message}</p> : null}
     </div>
   );
 }
@@ -93,7 +93,7 @@ export default function WallFeed({
   }, []);
 
   return (
-    <ol className="mt-8 grid gap-6 md:grid-cols-2">
+    <ol className="mt-5 space-y-4">
       {rows.map((row) => (
         <li key={row.id}>
           <WallCard

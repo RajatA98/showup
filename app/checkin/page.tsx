@@ -1,7 +1,10 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { signOut } from "@/app/auth/actions";
+import AppShell from "@/components/ui/AppShell";
+import Avatar from "@/components/ui/Avatar";
+import Streak from "@/components/ui/Streak";
 import CheckinForm from "@/components/CheckinForm";
-import Nav from "@/components/Nav";
+import { signOut } from "@/app/auth/actions";
 import { restLeft, todayCentral, type Member } from "@/lib/rules";
 import { createAdminClient, createClient, getUser } from "@/lib/supabase/server";
 
@@ -37,6 +40,7 @@ export default async function CheckinPage() {
     weekStart: profile.week_start,
     onWall: profile.on_wall,
   };
+  const restDaysLeft = restLeft(member, today);
   const { data: checkin } = await supabase
     .from("checkins")
     .select("type, excuse_status")
@@ -52,20 +56,42 @@ export default async function CheckinPage() {
   else if (checkin?.type === "excuse" && checkin.excuse_status === "rejected") status = "Excuse rejected.";
 
   return (
-    <main className="mx-auto flex w-full max-w-[64rem] flex-1 flex-col justify-center px-6 pt-10 pb-28">
-      <h1 className="font-display text-7xl font-black leading-none text-gold">
-        {profile.streak === 0 ? "Day 0. Start." : `Day ${profile.streak}.`} 🔥
-      </h1>
-      <p className="mt-4 text-xl">{profile.display_name}</p>
-      <p className="statline mt-6"><span>Rest days left</span><span className="leader" /><span>{restLeft(member, today)} of 2</span></p>
-      {status ? <p className="mt-8">{status}</p> : <>
-        {profile.on_wall && <p className="mt-8 text-shame">On the Wall of Shame. Streak: 0. Start again.</p>}
-        <CheckinForm userId={user.id} restDaysLeft={restLeft(member, today)} />
-      </>}
-      <form action={signOut} className="mt-10">
-        <button className="min-h-[52px] border-2 border-white px-6 font-display text-2xl font-black text-white" type="submit">Sign out</button>
-      </form>
-      <Nav />
-    </main>
+    <AppShell
+      active="checkin"
+      signedIn
+      title="Check in"
+      action={<form action={signOut}><button className="btn btn-ghost btn-sm" type="submit">Sign out</button></form>}
+    >
+      <div className="space-y-4">
+        <section className="card flex items-center gap-4 p-4">
+          <Avatar name={profile.display_name} size="lg" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-semibold">{profile.display_name}</p>
+            <div className="mt-1 flex items-center gap-2">
+              <Streak days={profile.streak} size="lg" dead={profile.on_wall && !checkin} />
+              <span className="text-[0.9375rem]">Day {profile.streak === 0 ? "0. Start." : `${profile.streak}.`}</span>
+            </div>
+            <p className="mt-1 text-sm text-mute">Rest days left: {restDaysLeft} of 2</p>
+          </div>
+        </section>
+
+        {profile.on_wall && !checkin && (
+          <section className="card space-y-2 p-4">
+            <span className="chip chip-shame">On the Wall of Shame</span>
+            <p className="text-sm text-mute">Streak: 0. Start again.</p>
+          </section>
+        )}
+
+        {status ? (
+          <section className="card space-y-4 p-4">
+            <p>{status}</p>
+            <div className="flex gap-3">
+              <Link href="/workouts" className="btn btn-secondary btn-sm">See Workouts</Link>
+              <Link href="/friends" className="btn btn-secondary btn-sm">Friends</Link>
+            </div>
+          </section>
+        ) : <CheckinForm userId={user.id} restDaysLeft={restDaysLeft} />}
+      </div>
+    </AppShell>
   );
 }

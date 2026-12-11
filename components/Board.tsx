@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { endDay, rule } from "@/app/board/actions";
+import { endDay, rule, signExcusePhotos } from "@/app/board/actions";
 import BoardRow, { type BoardRowStatus } from "@/components/BoardRow";
 import ExcusePanel from "@/components/ExcusePanel";
 import { REST_PER_WEEK, restLeft } from "@/lib/rules";
@@ -27,7 +27,7 @@ export interface BoardCheckin {
   excuse_status: "pending" | "approved" | "rejected" | null;
 }
 
-// Kept in step with app/board/page.tsx.
+// Kept in step with app/friends/[id]/page.tsx.
 const PROFILE_COLUMNS = "id, display_name, streak, rest_used, week_start, on_wall, is_admin";
 const CHECKIN_COLUMNS = "id, user_id, type, photo_path, excuse_reason, excuse_note, excuse_status";
 const DEBOUNCE_MS = 150;
@@ -67,20 +67,18 @@ function EndDayButton() {
   };
 
   return (
-    <section className="mt-10 border-t-2 border-line pt-6" aria-label="Admin">
-      <p className="font-display text-sm font-black uppercase tracking-wider text-mute">Admin</p>
+    <section className="mt-8 border-t border-line pt-5" aria-label="Admin">
+      <p className="text-sm text-dim">Admin</p>
       <button
         type="button"
         onClick={onClick}
         disabled={pending}
-        className={`font-display mt-3 inline-flex min-h-[52px] w-full items-center justify-center px-6 text-xl font-black disabled:opacity-50 sm:w-auto ${
-          armed ? "bg-shame text-paper" : "border-2 border-paper text-paper"
-        }`}
+        className="btn btn-danger btn-sm mt-3"
       >
         {pending ? "Ending the day" : armed ? "Tap again to end the day" : "End day"}
       </button>
       {message ? (
-        <p className="mt-2 text-mute" role="status">
+        <p className="mt-2 text-sm text-mute" role="status">
           {message}
         </p>
       ) : null}
@@ -89,19 +87,26 @@ function EndDayButton() {
 }
 
 export default function Board({
+  groupId,
   userId,
   today,
   initialProfiles,
   initialCheckins,
+  initialPhotoUrls = {},
 }: {
+  groupId: string;
   userId: string;
   today: string;
+  /** Profiles of this group's members only. */
   initialProfiles: BoardProfile[];
+  /** Today's check-ins of this group's members only. */
   initialCheckins: BoardCheckin[];
+  /** Signed photo URLs for pending excuses, keyed by check-in id. */
+  initialPhotoUrls?: Record<string, string>;
 }) {
   const [profiles, setProfiles] = useState<BoardProfile[]>(initialProfiles);
   const [checkins, setCheckins] = useState<BoardCheckin[]>(initialCheckins);
-  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
+  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>(initialPhotoUrls);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Record<string, string>>({});
   const [, startTransition] = useTransition();
@@ -112,22 +117,37 @@ export default function Board({
     return supabaseRef.current;
   }, []);
 
+  // Members first, then their profiles and today's check-ins.
   const refetch = useCallback(async () => {
     const supabase = getSupabase();
+    const m = await supabase.from("memberships").select("user_id").eq("group_id", groupId);
+    if (m.error || !m.data) return;
+    const ids = m.data.map((r: { user_id: string }) => r.user_id);
+    if (ids.length === 0) {
+      setProfiles([]);
+      setCheckins([]);
+      return;
+    }
     const [p, c] = await Promise.all([
       supabase
         .from("profiles")
         .select(PROFILE_COLUMNS)
+        .in("id", ids)
         .order("streak", { ascending: false })
         .order("display_name", { ascending: true })
         .returns<BoardProfile[]>(),
-      supabase.from("checkins").select(CHECKIN_COLUMNS).eq("day", today).returns<BoardCheckin[]>(),
+      supabase
+        .from("checkins")
+        .select(CHECKIN_COLUMNS)
+        .eq("day", today)
+        .in("user_id", ids)
+        .returns<BoardCheckin[]>(),
     ]);
     if (!p.error && p.data) setProfiles(p.data);
     if (!c.error && c.data) setCheckins(c.data);
-  }, [getSupabase, today]);
+  }, [getSupabase, groupId, today]);
 
-  // Live: any change to profiles or check-ins re-fetches both lists.
+  // Live: a change to this group's members, any profile or any check-in re-fetches the board.
   useEffect(() => {
     const supabase = getSupabase();
     let timer: number | undefined;
@@ -136,7 +156,12 @@ export default function Board({
       timer = window.setTimeout(() => void refetch(), DEBOUNCE_MS);
     };
     const channel = supabase
-      .channel("board")
+      .channel(`board-${groupId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "memberships", filter: `group_id=eq.${groupId}` },
+        schedule,
+      )
       .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, schedule)
       .on("postgres_changes", { event: "*", schema: "public", table: "checkins" }, schedule)
       .subscribe();
@@ -144,32 +169,36 @@ export default function Board({
       window.clearTimeout(timer);
       supabase.removeChannel(channel);
     };
-  }, [getSupabase, refetch]);
+  }, [getSupabase, refetch, groupId]);
 
-  // Signed URLs for pending excuse photos (the bucket is private).
-  const pendingPaths = checkins
-    .filter((c) => c.type === "excuse" && c.excuse_status === "pending" && c.photo_path)
-    .map((c) => c.photo_path as string);
-  const missingKey = pendingPaths.filter((p) => !(p in photoUrls)).join("|");
+  // Signed URLs for pending excuse photos come from the server, which checks the viewer shares a group.
+  const missingKey = checkins
+    .filter(
+      (c) =>
+        c.type === "excuse" &&
+        c.excuse_status === "pending" &&
+        c.photo_path &&
+        !(c.id in photoUrls),
+    )
+    .map((c) => c.id)
+    .join("|");
 
   useEffect(() => {
     if (!missingKey) return;
     let cancelled = false;
-    const supabase = getSupabase();
-    const paths = missingKey.split("|");
-    void Promise.all(
-      paths.map(async (path) => {
-        const { data } = await supabase.storage.from("checkins").createSignedUrl(path, 3600);
-        return [path, data?.signedUrl ?? ""] as const;
-      }),
-    ).then((entries) => {
-      if (cancelled) return;
-      setPhotoUrls((prev) => ({ ...prev, ...Object.fromEntries(entries) }));
-    });
+    const ids = missingKey.split("|");
+    void signExcusePhotos(ids)
+      .catch(() => ({}) as Record<string, string>)
+      .then((urls) => {
+        if (cancelled) return;
+        // Ids the server would not sign are stored as "" so they are not asked for again.
+        const filled = Object.fromEntries(ids.map((id) => [id, urls[id] ?? ""]));
+        setPhotoUrls((prev) => ({ ...prev, ...filled }));
+      });
     return () => {
       cancelled = true;
     };
-  }, [missingKey, getSupabase]);
+  }, [missingKey]);
 
   const onRule = (checkinId: string, verdict: "approve" | "reject") => {
     setBusyId(checkinId);
@@ -196,59 +225,61 @@ export default function Board({
     : null;
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-5 pb-28 pt-6 md:pt-10">
-      <h1 className="font-display text-6xl font-black leading-none">Friends</h1>
+    <section aria-label="Board">
       {myRestLeft !== null ? (
-        <p className="mt-2 text-mute">
-          Rest days left: {myRestLeft} of {REST_PER_WEEK}
+        <p className="mb-4 text-sm text-mute">
+          Rest days left: <span className="num">{myRestLeft}</span> of {REST_PER_WEEK}
         </p>
       ) : null}
 
-      <ul className="mt-6 border-t-2 border-line">
-        {profiles.map((p) => {
-          const c = byUser.get(p.id);
-          const { status, label } = statusOf(c);
-          const isPendingExcuse = c && c.type === "excuse" && c.excuse_status === "pending";
-          const message = c ? messages[c.id] : undefined;
-          return (
-            <BoardRow
-              key={p.id}
-              name={p.display_name}
-              streak={p.streak}
-              status={status}
-              statusLabel={label}
-              onWall={p.on_wall}
-              isYou={p.id === userId}
-            >
-              {isPendingExcuse || message ? (
-                <>
-                  {isPendingExcuse ? (
-                    <ExcusePanel
-                      name={p.display_name}
-                      reason={c.excuse_reason === "injured" ? "injured" : "sick"}
-                      note={c.excuse_note ?? ""}
-                      photoUrl={c.photo_path ? photoUrls[c.photo_path] || undefined : undefined}
-                      canRule={c.user_id !== userId}
-                      onApprove={() => onRule(c.id, "approve")}
-                      onCallBs={() => onRule(c.id, "reject")}
-                      busy={busyId !== null}
-                    />
-                  ) : null}
-                  {message ? (
-                    <p className={isPendingExcuse ? "mt-2 text-shame" : "text-shame"} role="alert">
-                      {message}
-                    </p>
-                  ) : null}
-                </>
-              ) : null}
-            </BoardRow>
-          );
-        })}
-      </ul>
-
-      {profiles.length === 0 ? <p className="mt-6 text-mute">Nobody here yet.</p> : null}
+      {profiles.length > 0 ? (
+        <ul className="card divide-y divide-line">
+          {profiles.map((p) => {
+            const c = byUser.get(p.id);
+            const { status, label } = statusOf(c);
+            const isPendingExcuse = c && c.type === "excuse" && c.excuse_status === "pending";
+            const message = c ? messages[c.id] : undefined;
+            return (
+              <BoardRow
+                key={p.id}
+                name={p.display_name}
+                streak={p.streak}
+                status={status}
+                statusLabel={label}
+                onWall={p.on_wall}
+                isYou={p.id === userId}
+              >
+                {isPendingExcuse || message ? (
+                  <>
+                    {isPendingExcuse ? (
+                      <ExcusePanel
+                        name={p.display_name}
+                        reason={c.excuse_reason === "injured" ? "injured" : "sick"}
+                        note={c.excuse_note ?? ""}
+                        photoUrl={photoUrls[c.id] || undefined}
+                        // Everyone on this board is in the group; the filer cannot rule on their own excuse.
+                        canRule={c.user_id !== userId}
+                        onApprove={() => onRule(c.id, "approve")}
+                        onCallBs={() => onRule(c.id, "reject")}
+                        busy={busyId !== null}
+                      />
+                    ) : null}
+                    {message ? (
+                      <p className={`text-sm text-shame ${isPendingExcuse ? "mt-2" : ""}`} role="alert">
+                        {message}
+                      </p>
+                    ) : null}
+                  </>
+                ) : null}
+              </BoardRow>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="text-mute">Nobody here yet.</p>
+      )}
 
       {me?.is_admin ? <EndDayButton /> : null}
-    </main>
+    </section>
   );
 }
