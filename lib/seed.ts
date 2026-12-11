@@ -66,7 +66,7 @@ export interface DemoMember {
 export const DEMO_TODAY = "2026-12-09";
 export const DEMO_WEEK = "2026-12-07";
 
-export const DEMO_GROUP_NAME = "The crew";
+export const DEMO_GROUP_NAME = "Friends";
 
 export const DEMO_BOARD: DemoMember[] = [
   {
