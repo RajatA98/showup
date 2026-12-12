@@ -6,6 +6,10 @@ import { signIn, signUp, type AuthState } from "@/app/auth/actions";
 
 type AuthFormProps = { mode: "signup" | "login"; next?: string };
 
+function withNext(path: "/login" | "/signup", next?: string) {
+  return next ? `${path}?next=${encodeURIComponent(next)}` : path;
+}
+
 export default function AuthForm({ mode, next }: AuthFormProps) {
   const action = mode === "signup" ? signUp : signIn;
   const [state, formAction, pending] = useActionState<AuthState, FormData>(action, {});
@@ -53,7 +57,7 @@ export default function AuthForm({ mode, next }: AuthFormProps) {
       </label>
       {state.error && (
         <p role="alert" className="field-error">
-          {state.error === "email-used" ? <>That email already has an account. <Link className="underline" href="/login">Sign in.</Link></>
+          {state.error === "email-used" ? <>That email already has an account. <Link className="underline" href={withNext("/login", next)}>Sign in.</Link></>
             : state.error === "password-short" ? "Password needs at least 6 characters."
               : state.error === "credentials" ? "Wrong email or password."
                 : "That did not work. Try again."}
@@ -67,9 +71,9 @@ export default function AuthForm({ mode, next }: AuthFormProps) {
         {pending ? (isSignup ? "Signing up" : "Signing in") : (isSignup ? "Sign up" : "Sign in")}
       </button>
       {isSignup ? (
-        <p className="text-mute">Already a member? <Link className="underline" href="/login">Sign in.</Link></p>
+        <p className="text-mute">Already a member? <Link className="underline" href={withNext("/login", next)}>Sign in.</Link></p>
       ) : (
-        <p className="text-mute">New here? <Link className="underline" href="/signup">Sign up.</Link></p>
+        <p className="text-mute">New here? <Link className="underline" href={withNext("/signup", next)}>Sign up.</Link></p>
       )}
     </form>
   );

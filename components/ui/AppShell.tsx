@@ -22,7 +22,7 @@ export default function AppShell({
     <div className="mx-auto flex min-h-[100dvh] w-full max-w-[30rem] flex-col">
       <header className="on-dark sticky top-0 z-20 grid h-14 grid-cols-[1fr_auto_1fr] items-center bg-bg px-4">
         <span />
-        <Link href={signedIn ? "/workouts" : "/"} className="text-[1.0625rem] font-semibold tracking-tight text-fg">
+        <Link href={signedIn ? "/friends" : "/login"} className="text-[1.0625rem] font-semibold tracking-tight text-fg">
           Showup
         </Link>
         <div className="flex items-center justify-end gap-2">{action}</div>

@@ -1,6 +1,6 @@
 import type { WorkoutPostData } from "@/components/WorkoutPost";
 
-/** Example posts so the Workouts feed and the landing page are never empty. */
+/** Example posts so the Workouts feed is never empty. */
 export const SEEDED_WORKOUTS: WorkoutPostData[] = [
   { id: "seed-1", name: "Dre", streak: 12, photoUrl: "/seed/w1.jpg", caption: "Deadlifts. 5 by 5.", when: "1h ago" },
   { id: "seed-2", name: "Aaliyah", streak: 47, photoUrl: "/seed/w3.jpg", caption: "Empty gym at 6am.", when: "3h ago" },

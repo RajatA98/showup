@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import AuthForm from "@/components/AuthForm";
+import { safeNextPath } from "@/lib/auth-redirect";
 import { getUser } from "@/lib/supabase/server";
 
 export default async function LoginPage({
@@ -8,14 +8,14 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ next?: string | string[] }>;
 }) {
-  if (await getUser()) redirect("/checkin");
-  const params = await searchParams;
+  const [params, user] = await Promise.all([searchParams, getUser()]);
   const next = Array.isArray(params.next) ? params.next[0] : params.next;
+  if (user) redirect(safeNextPath(next));
 
   return (
     <main className="flex min-h-[100dvh] items-center justify-center px-5 py-12">
       <section className="w-full max-w-[26rem]">
-        <Link href="/" className="text-[1.0625rem] font-semibold tracking-tight">Showup</Link>
+        <p className="text-[1.0625rem] font-semibold tracking-tight">Showup</p>
         <h1 className="mt-8 text-2xl font-semibold tracking-tight">Sign in.</h1>
         <p className="mt-2 text-mute">Your record is waiting.</p>
         <AuthForm mode="login" next={next} />
