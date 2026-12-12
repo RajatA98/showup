@@ -13,6 +13,11 @@ export const metadata: Metadata = {
   title,
   description,
   applicationName: "Showup",
+  appleWebApp: {
+    capable: true,
+    title: "ShowUp",
+    statusBarStyle: "black",
+  },
   openGraph: { title, description, siteName: "Showup", type: "website" },
   twitter: { card: "summary", title, description },
 };
