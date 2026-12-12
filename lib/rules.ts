@@ -1,4 +1,4 @@
-// The rules of Showup. Pure functions, used by demo mode and by the real app.
+// The rules of Showup. Pure functions for streaks, rest days, and Wall of Shame cards.
 
 export const REST_PER_WEEK = 2;
 export const NAME_MAX = 20;

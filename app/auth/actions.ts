@@ -1,14 +1,13 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { safeNextPath } from "@/lib/auth-redirect";
 import { createClient } from "@/lib/supabase/server";
 
 export type AuthState = { error?: "email-used" | "password-short" | "credentials" | "generic" };
 
 function safeNext(value: FormDataEntryValue | null) {
-  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//")
-    ? value
-    : "/checkin";
+  return safeNextPath(typeof value === "string" ? value : null);
 }
 
 export async function signUp(_previousState: AuthState, formData: FormData): Promise<AuthState> {

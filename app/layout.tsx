@@ -7,7 +7,7 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 
 const title = "Showup: Skip the gym, go on the Wall of Shame";
 const description =
-  "Post a workout photo every day. Miss one and AI writes your scouting report on the Wall of Shame. Marcus says he is sick. Rule on his excuse now, no sign-up.";
+  "Post a workout photo every day. Miss one and AI writes your scouting report on the Wall of Shame.";
 
 export const metadata: Metadata = {
   title,
