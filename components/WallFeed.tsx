@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { WarningOctagonIcon } from "@phosphor-icons/react";
 import { hideCard } from "@/app/board/actions";
 import WallCard from "@/components/WallCard";
 import { createClient } from "@/lib/supabase/client";
+import { isVisibleMemberCard } from "@/lib/wall";
 
 export interface WallRow {
   id: string;
@@ -43,11 +45,6 @@ function HideButton({ id, onHidden }: { id: string; onHidden: () => void }) {
   );
 }
 
-/** Fallback seed rows have ids starting with "seed-". */
-export function isSeed(row: WallRow): boolean {
-  return row.id.startsWith("seed-");
-}
-
 export default function WallFeed({
   initial,
   isAdmin = false,
@@ -66,11 +63,10 @@ export default function WallFeed({
         { event: "*", schema: "public", table: "wall_cards" },
         (payload) => {
           if (payload.eventType === "INSERT") {
-            const row = payload.new as WallRow;
-            if (row.hidden) return;
-            // The first live card replaces the fallback seed.
+            const row = payload.new as WallRow & { user_id?: string | null };
+            if (!isVisibleMemberCard(row)) return;
             setRows((prev) =>
-              [row, ...prev.filter((r) => r.id !== row.id && !isSeed(r))].slice(0, LIMIT),
+              [row, ...prev.filter((r) => r.id !== row.id)].slice(0, LIMIT),
             );
           } else if (payload.eventType === "UPDATE") {
             const row = payload.new as WallRow;
@@ -92,6 +88,20 @@ export default function WallFeed({
     };
   }, []);
 
+  if (rows.length === 0) {
+    return (
+      <section className="card mt-5 flex flex-col items-center px-5 py-8 text-center">
+        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-raised text-mute">
+          <WarningOctagonIcon size={22} aria-hidden="true" />
+        </span>
+        <h2 className="mt-4 text-lg font-semibold">No one is on the wall.</h2>
+        <p className="mt-1 max-w-[20rem] text-[0.9375rem] text-mute">
+          Miss a day without a ruling and your name goes up here.
+        </p>
+      </section>
+    );
+  }
+
   return (
     <ol className="mt-5 space-y-4">
       {rows.map((row) => (
@@ -106,7 +116,7 @@ export default function WallFeed({
               report: row.report_text,
             }}
           />
-          {isAdmin && !isSeed(row) ? (
+          {isAdmin ? (
             <HideButton
               id={row.id}
               onHidden={() => setRows((prev) => prev.filter((r) => r.id !== row.id))}
