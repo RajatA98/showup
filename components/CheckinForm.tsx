@@ -1,31 +1,84 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BarbellIcon, CameraIcon, GlobeIcon, LockIcon, MoonIcon, ThermometerIcon, XIcon } from "@phosphor-icons/react";
+import { BarbellIcon, CameraIcon, GlobeIcon, ImagesIcon, LockIcon, MoonIcon, ThermometerIcon, XIcon } from "@phosphor-icons/react";
 import { checkIn, type CheckInResult } from "@/app/checkin/actions";
 import { createClient } from "@/lib/supabase/client";
+import { libraryPhotoError, readCaptureDay } from "@/lib/photo-date";
 import { resizeToJpeg } from "@/lib/photo";
+import { todayCentral } from "@/lib/rules";
 
 type Kind = "gym" | "rest" | "excuse";
+type Source = "camera" | "library";
 
 export default function CheckinForm({ userId, restDaysLeft }: { userId: string; restDaysLeft: number }) {
   const [kind, setKind] = useState<Kind>("gym");
   const [photo, setPhoto] = useState<File | null>(null);
+  const [source, setSource] = useState<Source | null>(null);
+  const [capturedOn, setCapturedOn] = useState<string | null>(null);
   const [caption, setCaption] = useState("");
   const [reason, setReason] = useState<"sick" | "injured">("sick");
   const [note, setNote] = useState("");
   const [isPublic, setIsPublic] = useState(false);
   const [preview, setPreview] = useState("");
   const [pending, setPending] = useState(false);
+  const [reading, setReading] = useState(false);
   const [message, setMessage] = useState("");
-  const fileInput = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const libraryInput = useRef<HTMLInputElement>(null);
+  const previewUrl = useRef("");
 
-  useEffect(() => {
-    if (!photo) { setPreview(""); return; }
-    const url = URL.createObjectURL(photo);
+  useEffect(() => () => {
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+  }, []);
+
+  function replacePreview(file: File | null) {
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+    const url = file ? URL.createObjectURL(file) : "";
+    previewUrl.current = url;
     setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [photo]);
+    setPhoto(file);
+  }
+
+  function clearPhoto() {
+    replacePreview(null);
+    setSource(null);
+    setCapturedOn(null);
+  }
+
+  function openPicker(input: HTMLInputElement | null) {
+    if (!input || reading || pending) return;
+    input.value = "";
+    input.click();
+  }
+
+  async function onFile(event: React.ChangeEvent<HTMLInputElement>, picked: Source) {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = "";
+    if (!file) return;
+    setMessage("");
+    if (picked === "camera") {
+      setCapturedOn(null);
+      setSource("camera");
+      replacePreview(file);
+      return;
+    }
+    setReading(true);
+    try {
+      const captured = await readCaptureDay(file);
+      const error = libraryPhotoError(captured, todayCentral());
+      if (error) {
+        clearPhoto();
+        setMessage(error);
+        return;
+      }
+      setCapturedOn(captured);
+      setSource("library");
+      replacePreview(file);
+    } finally {
+      setReading(false);
+    }
+  }
 
   const restBlocked = kind === "rest" && restDaysLeft === 0;
   const requiredMissing = ((kind === "gym" || kind === "excuse") && !photo) ||
@@ -33,12 +86,19 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || requiredMissing || restBlocked) return;
+    if (pending || reading || requiredMissing || restBlocked) return;
     setPending(true);
     setMessage("");
     try {
       let photoPath: string | undefined;
       if (photo && (kind === "gym" || kind === "excuse")) {
+        if (source === "library") {
+          const error = libraryPhotoError(capturedOn, todayCentral());
+          if (error) {
+            setMessage(error);
+            return;
+          }
+        }
         let blob: Blob;
         try {
           blob = await resizeToJpeg(photo);
@@ -62,6 +122,8 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
         reason: kind === "excuse" ? reason : undefined,
         note: kind === "excuse" ? note : undefined,
         isPublic: kind === "gym" && isPublic,
+        source: source ?? "camera",
+        capturedOn: source === "library" ? capturedOn ?? undefined : undefined,
       });
       if (!result.ok) {
         setMessage(result.message);
@@ -101,24 +163,41 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
       </fieldset>
 
       {kind !== "rest" && <>
+        {/* Two inputs on purpose. iOS keeps a capture mode if it is toggled on one element,
+            and a Home Screen web app then opens the camera for the library button too. */}
+        <input ref={cameraInput} className="sr-only" type="file" accept="image/*" capture="environment"
+          aria-label="Take photo" onChange={(event) => void onFile(event, "camera")} />
+        <input ref={libraryInput} className="sr-only" type="file" accept="image/*"
+          aria-label="Choose from library" onChange={(event) => void onFile(event, "library")} />
         <div>
-          <input ref={fileInput} className="sr-only" type="file" accept="image/*" capture="environment"
-            onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} />
           {preview ? (
             <div className="relative aspect-[4/5] overflow-hidden rounded-[20px] border border-line-strong bg-raised">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={preview} alt="Selected check-in photo" className="h-full w-full object-cover" />
-              <button type="button" onClick={() => fileInput.current?.click()}
-                className="absolute right-3 top-3 inline-flex min-h-10 items-center gap-1.5 rounded-full bg-bg/85 px-4 text-sm font-medium backdrop-blur-sm">
-                <XIcon size={16} aria-hidden="true" /> Retake
-              </button>
+              <div className="absolute inset-x-3 top-3 flex flex-wrap justify-end gap-2">
+                <button type="button" disabled={pending || reading} onClick={() => openPicker(cameraInput.current)}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-bg/85 px-4 text-sm font-medium backdrop-blur-sm disabled:opacity-40">
+                  <XIcon size={16} aria-hidden="true" /> Retake
+                </button>
+                <button type="button" disabled={pending || reading} onClick={() => openPicker(libraryInput.current)}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-bg/85 px-4 text-sm font-medium backdrop-blur-sm disabled:opacity-40">
+                  {source === "library" ? "Choose another" : "Library"}
+                </button>
+              </div>
             </div>
           ) : (
-            <button type="button" onClick={() => fileInput.current?.click()}
-              className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 rounded-[20px] border border-dashed border-line-strong bg-surface text-mute">
-              <CameraIcon size={32} aria-hidden="true" />
-              <span className="font-medium">Take photo</span>
-            </button>
+            <div className="grid grid-cols-2 gap-3">
+              <button type="button" onClick={() => openPicker(cameraInput.current)} disabled={reading || pending}
+                className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 rounded-[20px] border border-dashed border-line-strong bg-surface px-3 text-center text-mute disabled:opacity-40">
+                <CameraIcon size={32} aria-hidden="true" />
+                <span className="text-sm font-medium leading-tight">Take photo</span>
+              </button>
+              <button type="button" onClick={() => openPicker(libraryInput.current)} disabled={reading || pending} aria-busy={reading}
+                className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 rounded-[20px] border border-dashed border-line-strong bg-surface px-3 text-center text-mute disabled:opacity-40">
+                <ImagesIcon size={32} aria-hidden="true" />
+                <span className="text-sm font-medium leading-tight">{reading ? "Reading photo" : "Choose from library"}</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -166,7 +245,7 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
       </>}
 
       {message && <p role="alert" className="field-error">{message}</p>}
-      <button type="submit" disabled={pending || requiredMissing || restBlocked} className="btn btn-primary btn-block">
+      <button type="submit" disabled={pending || reading || requiredMissing || restBlocked} className="btn btn-primary btn-block">
         {pending ? "Posting" : "Post check-in"}
       </button>
     </form>

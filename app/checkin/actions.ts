@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { exifCalendarDay, libraryPhotoError } from "@/lib/photo-date";
 import { applyCheckin, clip, todayCentral, type CheckinType, type ExcuseReason, type Member } from "@/lib/rules";
 import { createAdminClient, getUser } from "@/lib/supabase/server";
 
@@ -11,6 +12,10 @@ export type CheckInInput = {
   reason?: string;
   note?: string;
   isPublic?: boolean;
+  /** Camera shots skip the date check. Library photos must be from today. */
+  source?: "camera" | "library";
+  /** Library photos: the capture day read before the JPEG was compressed. */
+  capturedOn?: string;
 };
 export type CheckInResult = { ok: true } | { ok: false; message: string };
 
@@ -23,6 +28,11 @@ export async function checkIn(input: CheckInInput): Promise<CheckInResult> {
   const type = input.type as CheckinType;
   if ((type === "gym" || type === "excuse") &&
       (!input.photoPath?.startsWith(`${user.id}/`) || !input.photoPath.endsWith(".jpg"))) return failure();
+  const today = todayCentral();
+  if ((type === "gym" || type === "excuse") && input.source === "library") {
+    const message = libraryPhotoError(exifCalendarDay(input.capturedOn), today);
+    if (message) return failure(message);
+  }
   if (type === "excuse" &&
       ((input.reason !== "sick" && input.reason !== "injured") || !clip(input.note ?? "", 80))) return failure();
 
@@ -34,7 +44,6 @@ export async function checkIn(input: CheckInInput): Promise<CheckInResult> {
       .eq("id", user.id)
       .maybeSingle();
     if (profileError || !profile) return failure();
-    const today = todayCentral();
     const member: Member = {
       streak: profile.streak,
       restUsed: profile.rest_used,
