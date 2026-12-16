@@ -4,9 +4,8 @@ import { revalidatePath } from "next/cache";
 import { applyCheckin, clip, type CheckinType, type ExcuseReason, type Member } from "@/lib/rules";
 import { createAdminClient, getUser } from "@/lib/supabase/server";
 import {
-  assignLibraryPhoto,
-  backfillDays,
   calendarDay,
+  checkChosenDay,
   timeZoneOrDefault,
   validTimeZone,
   type PhotoSource,
@@ -19,10 +18,10 @@ export type CheckInInput = {
   reason?: string;
   note?: string;
   isPublic?: boolean;
-  /** Camera shots skip the date check. A library photo's date chooses the day. */
+  /** Camera is only for today. A past day uses a library photo, with no date check. */
   source?: PhotoSource;
-  /** Library photos: the capture day read before the JPEG was compressed. */
-  capturedOn?: string;
+  /** Chosen check-in day (YYYY-MM-DD). Defaults to today. */
+  day?: string;
   timeZone?: string;
 };
 export type CheckInResult = { ok: true } | { ok: false; message: string };
@@ -55,19 +54,13 @@ export async function checkIn(input: CheckInInput): Promise<CheckInResult> {
   const now = new Date();
   const today = calendarDay(now, timeZone);
   const source: PhotoSource = input.source === "library" ? "library" : "camera";
-  let targetDay = today;
-  let backfilled = false;
-  if ((type === "gym" || type === "excuse") && source === "library") {
-    const routed = assignLibraryPhoto({
-      type,
-      captureDay: typeof input.capturedOn === "string" ? input.capturedOn : null,
-      today,
-      openDays: backfillDays(now, timeZone),
-    });
-    if (!routed.ok) return failure(routed.message);
-    targetDay = routed.day;
-    backfilled = routed.backfilled;
+  const chosen = checkChosenDay(typeof input.day === "string" ? input.day : today, now, timeZone);
+  if (!chosen.ok) return failure(chosen.message);
+  if (chosen.backfilled && source === "camera" && (type === "gym" || type === "excuse")) {
+    return failure("Choose a photo from your library for a past day.");
   }
+  const targetDay = chosen.day;
+  const backfilled = chosen.backfilled;
   if (type === "excuse" &&
       ((input.reason !== "sick" && input.reason !== "injured") || !clip(input.note ?? "", 80))) return failure();
 

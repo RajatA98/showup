@@ -7,7 +7,7 @@ import CheckinForm from "@/components/CheckinForm";
 import TimezoneSync from "@/components/TimezoneSync";
 import { restLeft, type Member } from "@/lib/rules";
 import { createAdminClient, createClient, getUser } from "@/lib/supabase/server";
-import { backfillDays, calendarDay, timeZoneOrDefault } from "@/lib/week";
+import { calendarDay, selectableDays, timeZoneOrDefault } from "@/lib/week";
 
 export default async function CheckinPage() {
   const user = await getUser();
@@ -37,7 +37,7 @@ export default async function CheckinPage() {
   const timeZone = timeZoneOrDefault(profile.timezone);
   const now = new Date();
   const today = calendarDay(now, timeZone);
-  const openDays = backfillDays(now, timeZone);
+  const weekDays = selectableDays(now, timeZone);
   const member: Member = {
     streak: profile.streak,
     restUsed: profile.rest_used,
@@ -49,10 +49,11 @@ export default async function CheckinPage() {
     .from("checkins")
     .select("day, type, excuse_status")
     .eq("user_id", user.id)
-    .in("day", [today, ...openDays]);
+    .in("day", weekDays);
   const checkin = (recent ?? []).find((row) => row.day === today) ?? null;
   const taken = new Set((recent ?? []).map((row) => row.day as string));
-  const missedDays = openDays.filter((day) => !taken.has(day));
+  const openDays = weekDays.filter((day) => !taken.has(day));
+  const initialDay = openDays.includes(today) ? today : openDays[openDays.length - 1];
   const streak = profile.streak;
   let status = "";
   if (checkin?.type === "gym") status = `Checked in. Day ${streak}.`;
@@ -92,32 +93,16 @@ export default async function CheckinPage() {
               <Link href="/friends" className="btn btn-secondary btn-sm">Friends</Link>
             </div>
           </section>
-        ) : (
+        ) : null}
+        {openDays.length > 0 && initialDay && (
           <CheckinForm
-            key={`${timeZone}:${today}:${missedDays.join(",")}`}
+            key={`${timeZone}:${today}:${initialDay}`}
             userId={user.id}
             restDaysLeft={restDaysLeft}
             today={today}
             timeZone={timeZone}
-            missedDays={missedDays}
+            initialDay={initialDay}
           />
-        )}
-        {status && missedDays.length > 0 && (
-          <div className="space-y-4">
-            <div>
-              <h2 className="font-semibold">Missed a day?</h2>
-              <p className="mt-1 text-sm text-mute">A library photo from that day still counts. It stays open until Monday at 8:00am.</p>
-            </div>
-            <CheckinForm
-              key={`backfill:${timeZone}:${missedDays.join(",")}`}
-              userId={user.id}
-              restDaysLeft={restDaysLeft}
-              today={today}
-              timeZone={timeZone}
-              missedDays={missedDays}
-              backfillOnly
-            />
-          </div>
         )}
       </div>
     </AppShell>

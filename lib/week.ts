@@ -1,13 +1,7 @@
-// Week boundaries for backfill and the Monday wall close.
-//
-// A library photo taken today counts for today. One taken on an earlier open
-// day of this week is a backfill for that day. The capture day itself is read
-// in lib/photo-date.ts, the same way as a same-day library check-in.
-// The week stays open until the next Monday at WEEK_CLOSE_HOUR.
-// No stored timezone means America/Chicago, which is also the check-in day
-// until a timezone is saved. Monday at that hour closes the previous Mon–Sun.
+// The day picker is Monday of the current week through today, in the member's
+// timezone (America/Chicago when none is stored). A past day does not need a
+// photo from that day. Monday at WEEK_CLOSE_HOUR still closes the previous week.
 
-import { formatCaptureDay, libraryPhotoError } from "./photo-date";
 import { weekStartOf } from "./rules";
 
 export const DEFAULT_TIME_ZONE = "America/Chicago";
@@ -88,7 +82,16 @@ export function openWeekStart(now: Date, timeZone: string): string {
   return monday;
 }
 
-/** Past days of the open week. Today is a normal check-in, not a backfill. */
+/** Monday of the current week through today, inclusive. No future days. */
+export function selectableDays(now: Date, timeZone: string): string[] {
+  const today = calendarDay(now, timeZone);
+  const start = weekStartOf(today);
+  const days: string[] = [];
+  for (let day = start; day <= today; day = addDays(day, 1)) days.push(day);
+  return days;
+}
+
+/** Past days of the week that has not yet hit Monday morning. */
 export function backfillDays(now: Date, timeZone: string): string[] {
   const today = calendarDay(now, timeZone);
   const start = openWeekStart(now, timeZone);
@@ -112,34 +115,18 @@ export function weekToJudge(now: Date, timeZone: string): { weekStart: string; w
 
 export type PhotoSource = "camera" | "library";
 
-/**
- * The photo's date chooses the day. Today stays a same-day check-in.
- * An earlier open day of this week is a gym backfill. Anything else is refused.
- */
-export function assignLibraryPhoto(input: {
-  type: "gym" | "rest" | "excuse";
-  captureDay: string | null;
-  today: string;
-  openDays: string[];
-}): { ok: true; day: string; backfilled: boolean } | { ok: false; message: string } {
-  const day = input.captureDay && isRealDay(input.captureDay) ? input.captureDay : null;
-  if (day === input.today) return { ok: true, day, backfilled: false };
-  if (input.type === "gym" && day && input.openDays.includes(day)) {
-    return { ok: true, day, backfilled: true };
+/** The chosen day must be Monday of this week through today. A past day is posted later. */
+export function checkChosenDay(
+  day: string,
+  now: Date,
+  timeZone: string,
+): { ok: true; day: string; backfilled: boolean } | { ok: false; message: string } {
+  const today = calendarDay(now, timeZone);
+  const chosen = isRealDay(day) ? day : today;
+  if (!selectableDays(now, timeZone).includes(chosen)) {
+    return { ok: false, message: "That day is closed. Choose a day from this week, through today." };
   }
-  if (input.type === "gym") {
-    if (!day) {
-      return { ok: false, message: "That photo has no date. Choose a photo taken today, or from a missed day this week." };
-    }
-    return {
-      ok: false,
-      message: `That photo is from ${formatCaptureDay(day)}. Choose a photo taken today, or from a missed day this week.`,
-    };
-  }
-  if (day && input.openDays.includes(day)) {
-    return { ok: false, message: "A missed day needs a gym photo from that day." };
-  }
-  return { ok: false, message: libraryPhotoError(day, input.today) ?? "That photo has no date. Choose a photo taken today." };
+  return { ok: true, day: chosen, backfilled: chosen !== today };
 }
 
 export interface WeekCheckin {

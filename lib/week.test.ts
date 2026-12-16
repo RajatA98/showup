@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  assignLibraryPhoto,
   backfillDays,
+  checkChosenDay,
   judgeWeek,
+  selectableDays,
   streakAfterMiss,
   timeZoneOrDefault,
   weekToJudge,
@@ -26,41 +27,22 @@ function checkin(partial: Partial<WeekCheckin> & Pick<WeekCheckin, "day" | "type
   };
 }
 
-describe("library photo date", () => {
-  const today = "2026-12-16";
-  const open = ["2026-12-14", "2026-12-15"];
-
-  it("counts a photo from today as today", () => {
-    expect(assignLibraryPhoto({ type: "gym", captureDay: today, today, openDays: open })).toEqual({
-      ok: true,
-      day: today,
-      backfilled: false,
-    });
-  });
-
-  it("counts a photo from an earlier open day as a backfill", () => {
-    expect(assignLibraryPhoto({ type: "gym", captureDay: "2026-12-15", today, openDays: open })).toEqual({
+describe("day picker", () => {
+  it("offers Monday of this week through today, and nothing later", () => {
+    const wednesday = new Date("2026-12-16T21:00:00Z");
+    expect(selectableDays(wednesday, CHICAGO)).toEqual(["2026-12-14", "2026-12-15", "2026-12-16"]);
+    expect(checkChosenDay("2026-12-15", wednesday, CHICAGO)).toEqual({
       ok: true,
       day: "2026-12-15",
       backfilled: true,
     });
-  });
-
-  it("refuses a photo from outside the open week", () => {
-    const result = assignLibraryPhoto({ type: "gym", captureDay: "2026-12-01", today, openDays: open });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.message).toContain("Tue, Dec 1, 2026");
-  });
-
-  it("keeps an excuse on today", () => {
-    const past = assignLibraryPhoto({ type: "excuse", captureDay: "2026-12-15", today, openDays: open });
-    expect(past.ok).toBe(false);
-    if (!past.ok) expect(past.message).toContain("gym photo");
-    expect(assignLibraryPhoto({ type: "excuse", captureDay: today, today, openDays: open })).toEqual({
+    expect(checkChosenDay("2026-12-16", wednesday, CHICAGO)).toEqual({
       ok: true,
-      day: today,
+      day: "2026-12-16",
       backfilled: false,
     });
+    expect(checkChosenDay("2026-12-13", wednesday, CHICAGO).ok).toBe(false);
+    expect(checkChosenDay("2026-12-17", wednesday, CHICAGO).ok).toBe(false);
   });
 
   it("uses America/Chicago when no timezone is stored", () => {
