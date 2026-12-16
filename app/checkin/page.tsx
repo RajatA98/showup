@@ -4,8 +4,10 @@ import AppShell from "@/components/ui/AppShell";
 import Avatar from "@/components/ui/Avatar";
 import Streak from "@/components/ui/Streak";
 import CheckinForm from "@/components/CheckinForm";
-import { restLeft, todayCentral, type Member } from "@/lib/rules";
+import TimezoneSync from "@/components/TimezoneSync";
+import { restLeft, type Member } from "@/lib/rules";
 import { createAdminClient, createClient, getUser } from "@/lib/supabase/server";
+import { backfillDays, calendarDay, timeZoneOrDefault } from "@/lib/week";
 
 export default async function CheckinPage() {
   const user = await getUser();
@@ -14,7 +16,7 @@ export default async function CheckinPage() {
   const supabase = await createClient();
   const { data: existing } = await supabase
     .from("profiles")
-    .select("display_name, streak, rest_used, week_start, on_wall")
+    .select("display_name, streak, rest_used, week_start, on_wall, timezone")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -26,13 +28,16 @@ export default async function CheckinPage() {
     const { data } = await admin
       .from("profiles")
       .upsert({ id: user.id, display_name: displayName }, { onConflict: "id" })
-      .select("display_name, streak, rest_used, week_start, on_wall")
+      .select("display_name, streak, rest_used, week_start, on_wall, timezone")
       .single();
     profile = data;
   }
   if (!profile) throw new Error("Could not load member profile.");
 
-  const today = todayCentral();
+  const timeZone = timeZoneOrDefault(profile.timezone);
+  const now = new Date();
+  const today = calendarDay(now, timeZone);
+  const openDays = backfillDays(now, timeZone);
   const member: Member = {
     streak: profile.streak,
     restUsed: profile.rest_used,
@@ -40,12 +45,14 @@ export default async function CheckinPage() {
     onWall: profile.on_wall,
   };
   const restDaysLeft = restLeft(member, today);
-  const { data: checkin } = await supabase
+  const { data: recent } = await supabase
     .from("checkins")
-    .select("type, excuse_status")
+    .select("day, type, excuse_status")
     .eq("user_id", user.id)
-    .eq("day", today)
-    .maybeSingle();
+    .in("day", [today, ...openDays]);
+  const checkin = (recent ?? []).find((row) => row.day === today) ?? null;
+  const taken = new Set((recent ?? []).map((row) => row.day as string));
+  const missedDays = openDays.filter((day) => !taken.has(day));
   const streak = profile.streak;
   let status = "";
   if (checkin?.type === "gym") status = `Checked in. Day ${streak}.`;
@@ -56,6 +63,7 @@ export default async function CheckinPage() {
 
   return (
     <AppShell active="checkin" signedIn title="Check in">
+      <TimezoneSync stored={profile.timezone ?? null} />
       <div className="space-y-4">
         <section className="card flex items-center gap-4 p-4">
           <Avatar name={profile.display_name} size="lg" />
@@ -84,7 +92,33 @@ export default async function CheckinPage() {
               <Link href="/friends" className="btn btn-secondary btn-sm">Friends</Link>
             </div>
           </section>
-        ) : <CheckinForm userId={user.id} restDaysLeft={restDaysLeft} />}
+        ) : (
+          <CheckinForm
+            key={`${timeZone}:${today}:${missedDays.join(",")}`}
+            userId={user.id}
+            restDaysLeft={restDaysLeft}
+            today={today}
+            timeZone={timeZone}
+            missedDays={missedDays}
+          />
+        )}
+        {status && missedDays.length > 0 && (
+          <div className="space-y-4">
+            <div>
+              <h2 className="font-semibold">Missed a day?</h2>
+              <p className="mt-1 text-sm text-mute">A library photo from that day still counts. It stays open until Monday at 8:00am.</p>
+            </div>
+            <CheckinForm
+              key={`backfill:${timeZone}:${missedDays.join(",")}`}
+              userId={user.id}
+              restDaysLeft={restDaysLeft}
+              today={today}
+              timeZone={timeZone}
+              missedDays={missedDays}
+              backfillOnly
+            />
+          </div>
+        )}
       </div>
     </AppShell>
   );

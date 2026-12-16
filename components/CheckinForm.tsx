@@ -4,18 +4,37 @@ import { useEffect, useRef, useState } from "react";
 import { BarbellIcon, CameraIcon, GlobeIcon, ImagesIcon, LockIcon, MoonIcon, ThermometerIcon, XIcon } from "@phosphor-icons/react";
 import { checkIn, type CheckInResult } from "@/app/checkin/actions";
 import { createClient } from "@/lib/supabase/client";
-import { libraryPhotoError, readCaptureDay } from "@/lib/photo-date";
+import { formatCaptureDay, readCaptureDay } from "@/lib/photo-date";
 import { resizeToJpeg } from "@/lib/photo";
 import { todayCentral } from "@/lib/rules";
+import { assignLibraryPhoto, DEFAULT_TIME_ZONE } from "@/lib/week";
 
 type Kind = "gym" | "rest" | "excuse";
 type Source = "camera" | "library";
 
-export default function CheckinForm({ userId, restDaysLeft }: { userId: string; restDaysLeft: number }) {
+export default function CheckinForm({
+  userId,
+  restDaysLeft,
+  today = todayCentral(),
+  timeZone = DEFAULT_TIME_ZONE,
+  missedDays = [],
+  backfillOnly = false,
+}: {
+  userId: string;
+  restDaysLeft: number;
+  /** Check-in today. Defaults to US Central, the same day a same-day post is stored under. */
+  today?: string;
+  timeZone?: string;
+  /** Earlier days of the open week that still have no check-in. */
+  missedDays?: string[];
+  /** Already checked in today. A library photo has to match one of missedDays. */
+  backfillOnly?: boolean;
+}) {
   const [kind, setKind] = useState<Kind>("gym");
   const [photo, setPhoto] = useState<File | null>(null);
   const [source, setSource] = useState<Source | null>(null);
   const [capturedOn, setCapturedOn] = useState<string | null>(null);
+  const [postDay, setPostDay] = useState(today);
   const [caption, setCaption] = useState("");
   const [reason, setReason] = useState<"sick" | "injured">("sick");
   const [note, setNote] = useState("");
@@ -44,6 +63,7 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
     replacePreview(null);
     setSource(null);
     setCapturedOn(null);
+    setPostDay(today);
   }
 
   function openPicker(input: HTMLInputElement | null) {
@@ -59,6 +79,7 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
     setMessage("");
     if (picked === "camera") {
       setCapturedOn(null);
+      setPostDay(today);
       setSource("camera");
       replacePreview(file);
       return;
@@ -66,13 +87,24 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
     setReading(true);
     try {
       const captured = await readCaptureDay(file);
-      const error = libraryPhotoError(captured, todayCentral());
-      if (error) {
+      const routed = assignLibraryPhoto({
+        type: backfillOnly ? "gym" : kind,
+        captureDay: captured,
+        today,
+        openDays: missedDays,
+      });
+      if (!routed.ok) {
         clearPhoto();
-        setMessage(error);
+        setMessage(routed.message);
+        return;
+      }
+      if (backfillOnly && !routed.backfilled) {
+        clearPhoto();
+        setMessage("Already checked in today. Choose a photo from a missed day.");
         return;
       }
       setCapturedOn(captured);
+      setPostDay(routed.day);
       setSource("library");
       replacePreview(file);
     } finally {
@@ -80,9 +112,11 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
     }
   }
 
-  const restBlocked = kind === "rest" && restDaysLeft === 0;
-  const requiredMissing = ((kind === "gym" || kind === "excuse") && !photo) ||
-    (kind === "excuse" && (!note.trim() || !reason));
+  const activeKind: Kind = backfillOnly ? "gym" : kind;
+  const backfill = postDay !== today;
+  const restBlocked = !backfillOnly && kind === "rest" && restDaysLeft === 0;
+  const requiredMissing = ((activeKind === "gym" || activeKind === "excuse") && !photo) ||
+    (activeKind === "excuse" && (!note.trim() || !reason));
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -91,11 +125,16 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
     setMessage("");
     try {
       let photoPath: string | undefined;
-      if (photo && (kind === "gym" || kind === "excuse")) {
+      if (photo && (activeKind === "gym" || activeKind === "excuse")) {
         if (source === "library") {
-          const error = libraryPhotoError(capturedOn, todayCentral());
-          if (error) {
-            setMessage(error);
+          const routed = assignLibraryPhoto({
+            type: activeKind,
+            captureDay: capturedOn,
+            today,
+            openDays: missedDays,
+          });
+          if (!routed.ok || (backfillOnly && !routed.backfilled) || routed.day !== postDay) {
+            setMessage(routed.ok ? "Already checked in today. Choose a photo from a missed day." : routed.message);
             return;
           }
         }
@@ -124,6 +163,7 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
         isPublic: kind === "gym" && isPublic,
         source: source ?? "camera",
         capturedOn: source === "library" ? capturedOn ?? undefined : undefined,
+        timeZone,
       });
       if (!result.ok) {
         setMessage(result.message);
@@ -145,14 +185,18 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-5">
-      <fieldset>
+      {!backfillOnly && <fieldset>
         <legend className="field-label">Check-in type</legend>
         <div className="flex rounded-full bg-surface p-1">
           {kinds.map(({ value, label, Icon }) => {
             const blocked = value === "rest" && restDaysLeft === 0;
             return (
-              <button key={value} type="button" disabled={blocked} aria-pressed={kind === value}
-                onClick={() => { setKind(value); setMessage(""); }}
+                <button key={value} type="button" disabled={blocked} aria-pressed={kind === value}
+                onClick={() => {
+                  setKind(value);
+                  setMessage("");
+                  if (value !== "gym" && postDay !== today) clearPhoto();
+                }}
                 className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${kind === value ? "bg-fg text-bg" : "text-mute"}`}>
                 <Icon size={18} aria-hidden="true" />{label}
               </button>
@@ -160,13 +204,15 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
           })}
         </div>
         {restDaysLeft === 0 && <p className="mt-2 text-sm text-mute">No rest days left this week.</p>}
-      </fieldset>
+      </fieldset>}
 
-      {kind !== "rest" && <>
+      {(backfillOnly || kind !== "rest") && <>
         {/* Two inputs on purpose. iOS keeps a capture mode if it is toggled on one element,
             and a Home Screen web app then opens the camera for the library button too. */}
-        <input ref={cameraInput} className="sr-only" type="file" accept="image/*" capture="environment"
-          aria-label="Take photo" onChange={(event) => void onFile(event, "camera")} />
+        {!backfillOnly && (
+          <input ref={cameraInput} className="sr-only" type="file" accept="image/*" capture="environment"
+            aria-label="Take photo" onChange={(event) => void onFile(event, "camera")} />
+        )}
         <input ref={libraryInput} className="sr-only" type="file" accept="image/*"
           aria-label="Choose from library" onChange={(event) => void onFile(event, "library")} />
         <div>
@@ -175,10 +221,12 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={preview} alt="Selected check-in photo" className="h-full w-full object-cover" />
               <div className="absolute inset-x-3 top-3 flex flex-wrap justify-end gap-2">
-                <button type="button" disabled={pending || reading} onClick={() => openPicker(cameraInput.current)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-bg/85 px-4 text-sm font-medium backdrop-blur-sm disabled:opacity-40">
-                  <XIcon size={16} aria-hidden="true" /> Retake
-                </button>
+                {!backfillOnly && (
+                  <button type="button" disabled={pending || reading} onClick={() => openPicker(cameraInput.current)}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-bg/85 px-4 text-sm font-medium backdrop-blur-sm disabled:opacity-40">
+                    <XIcon size={16} aria-hidden="true" /> Retake
+                  </button>
+                )}
                 <button type="button" disabled={pending || reading} onClick={() => openPicker(libraryInput.current)}
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-bg/85 px-4 text-sm font-medium backdrop-blur-sm disabled:opacity-40">
                   {source === "library" ? "Choose another" : "Library"}
@@ -186,12 +234,14 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => openPicker(cameraInput.current)} disabled={reading || pending}
-                className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 rounded-[20px] border border-dashed border-line-strong bg-surface px-3 text-center text-mute disabled:opacity-40">
-                <CameraIcon size={32} aria-hidden="true" />
-                <span className="text-sm font-medium leading-tight">Take photo</span>
-              </button>
+            <div className={backfillOnly ? "grid grid-cols-1" : "grid grid-cols-2 gap-3"}>
+              {!backfillOnly && (
+                <button type="button" onClick={() => openPicker(cameraInput.current)} disabled={reading || pending}
+                  className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 rounded-[20px] border border-dashed border-line-strong bg-surface px-3 text-center text-mute disabled:opacity-40">
+                  <CameraIcon size={32} aria-hidden="true" />
+                  <span className="text-sm font-medium leading-tight">Take photo</span>
+                </button>
+              )}
               <button type="button" onClick={() => openPicker(libraryInput.current)} disabled={reading || pending} aria-busy={reading}
                 className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 rounded-[20px] border border-dashed border-line-strong bg-surface px-3 text-center text-mute disabled:opacity-40">
                 <ImagesIcon size={32} aria-hidden="true" />
@@ -199,9 +249,14 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
               </button>
             </div>
           )}
+          {backfill && (
+            <p className="mt-2 text-sm text-mute">
+              This counts for {formatCaptureDay(postDay)}. The feed will say posted later.
+            </p>
+          )}
         </div>
 
-        {kind === "gym" ? <>
+        {activeKind === "gym" ? <>
           <label>
             <span className="field-label">Caption <span className="text-dim">(optional)</span></span>
             <textarea value={caption} onChange={(event) => setCaption(event.target.value)} maxLength={140} rows={3} className="field" />
@@ -241,12 +296,12 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
             <textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={80} required placeholder="Thermometer, 101.2" rows={3} className="field" />
           </label>
         </>}
-        {photo && <p className="text-sm text-mute">{kind === "gym" && isPublic ? "Everyone on Showup can see this photo." : "Only your groups can see this photo."}</p>}
+        {photo && <p className="text-sm text-mute">{activeKind === "gym" && isPublic ? "Everyone on Showup can see this photo." : "Only your groups can see this photo."}</p>}
       </>}
 
       {message && <p role="alert" className="field-error">{message}</p>}
       <button type="submit" disabled={pending || reading || requiredMissing || restBlocked} className="btn btn-primary btn-block">
-        {pending ? "Posting" : "Post check-in"}
+        {pending ? "Posting" : backfill ? "Post missed day" : "Post check-in"}
       </button>
     </form>
   );

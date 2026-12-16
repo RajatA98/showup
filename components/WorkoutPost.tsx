@@ -9,6 +9,8 @@ export interface WorkoutPostData {
   caption?: string | null;
   /** Already formatted, for example "2h ago". */
   when: string;
+  /** Posted for an earlier day in the open week. */
+  backfilled?: boolean;
 }
 
 /** One gym check-in in a feed: who, the photo, the caption, the streak. */
@@ -19,7 +21,10 @@ export default function WorkoutPost({ post, priority = false }: { post: WorkoutP
         <Avatar name={post.name} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[0.9375rem] font-semibold leading-tight">{post.name}</p>
-          <p className="text-xs text-dim">{post.when}</p>
+          <p className="text-xs text-dim">
+            {post.when}
+            {post.backfilled ? " · posted later" : ""}
+          </p>
         </div>
         <Streak days={post.streak} />
       </header>

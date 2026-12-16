@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { endDay, rule, signExcusePhotos } from "@/app/board/actions";
+import { rule, signExcusePhotos } from "@/app/board/actions";
 import BoardRow, { type BoardRowStatus } from "@/components/BoardRow";
 import ExcusePanel from "@/components/ExcusePanel";
 import { REST_PER_WEEK, restLeft } from "@/lib/rules";
@@ -39,51 +39,6 @@ function statusOf(c: BoardCheckin | undefined): { status: BoardRowStatus; label?
   if (c.excuse_status === "pending") return { status: "pending" };
   if (c.excuse_status === "approved") return { status: "none", label: "Excused" };
   return { status: "none", label: "Excuse rejected" };
-}
-
-function EndDayButton() {
-  const [armed, setArmed] = useState(false);
-  const [pending, start] = useTransition();
-  const [message, setMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!armed) return;
-    const t = window.setTimeout(() => setArmed(false), 4000);
-    return () => window.clearTimeout(t);
-  }, [armed]);
-
-  const onClick = () => {
-    if (!armed) {
-      setArmed(true);
-      setMessage(null);
-      return;
-    }
-    setArmed(false);
-    start(async () => {
-      const res = await endDay();
-      if (!res.ok) setMessage(res.message);
-      else setMessage(res.count === 1 ? "Day ended. 1 member processed." : `Day ended. ${res.count} members processed.`);
-    });
-  };
-
-  return (
-    <section className="mt-8 border-t border-line pt-5" aria-label="Admin">
-      <p className="text-sm text-dim">Admin</p>
-      <button
-        type="button"
-        onClick={onClick}
-        disabled={pending}
-        className="btn btn-danger btn-sm mt-3"
-      >
-        {pending ? "Ending the day" : armed ? "Tap again to end the day" : "End day"}
-      </button>
-      {message ? (
-        <p className="mt-2 text-sm text-mute" role="status">
-          {message}
-        </p>
-      ) : null}
-    </section>
-  );
 }
 
 export default function Board({
@@ -278,8 +233,6 @@ export default function Board({
       ) : (
         <p className="text-mute">Nobody here yet.</p>
       )}
-
-      {me?.is_admin ? <EndDayButton /> : null}
     </section>
   );
 }
