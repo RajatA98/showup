@@ -5,6 +5,10 @@
 
 Paste this into Claude to talk it through. Nothing here is built yet.
 
+## Where connections live
+
+Connections live at `/settings` under "Connected apps". Phase 1 adds the Apple Health Shortcuts setup and the personal token there. A direct Garmin connection is planned as phase 2.
+
 ## App context
 
 - **ShowUp:** https://github.com/RajatA98/showup, live at https://showup-sooty.vercel.app. Next.js 16 (App Router), React 19, TypeScript, Tailwind 4, Supabase (Auth, Postgres, Storage, Realtime), on Vercel. Used as an iPhone Home Screen web app (PWA). No native app.
