@@ -4,7 +4,6 @@ import AppShell from "@/components/ui/AppShell";
 import Avatar from "@/components/ui/Avatar";
 import Streak from "@/components/ui/Streak";
 import CheckinForm from "@/components/CheckinForm";
-import { signOut } from "@/app/auth/actions";
 import { restLeft, todayCentral, type Member } from "@/lib/rules";
 import { createAdminClient, createClient, getUser } from "@/lib/supabase/server";
 
@@ -56,12 +55,7 @@ export default async function CheckinPage() {
   else if (checkin?.type === "excuse" && checkin.excuse_status === "rejected") status = "Excuse rejected.";
 
   return (
-    <AppShell
-      active="checkin"
-      signedIn
-      title="Check in"
-      action={<form action={signOut}><button className="btn btn-ghost btn-sm" type="submit">Sign out</button></form>}
-    >
+    <AppShell active="checkin" signedIn title="Check in">
       <div className="space-y-4">
         <section className="card flex items-center gap-4 p-4">
           <Avatar name={profile.display_name} size="lg" />

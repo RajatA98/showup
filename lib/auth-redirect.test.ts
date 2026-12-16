@@ -19,6 +19,7 @@ describe("safeNextPath", () => {
     expect(safeNextPath("/workouts")).toBe("/workouts");
     expect(safeNextPath("/wall")).toBe("/wall");
     expect(safeNextPath("/checkin")).toBe("/checkin");
+    expect(safeNextPath("/settings")).toBe("/settings");
     expect(safeNextPath("/join/abc")).toBe("/join/abc");
     expect(safeNextPath("/friends/123?all=1")).toBe("/friends/123?all=1");
   });
