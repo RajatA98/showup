@@ -4,25 +4,40 @@ import { useEffect, useRef, useState } from "react";
 import { BarbellIcon, CameraIcon, GlobeIcon, ImagesIcon, LockIcon, MoonIcon, ThermometerIcon, XIcon } from "@phosphor-icons/react";
 import { checkIn, type CheckInResult } from "@/app/checkin/actions";
 import { createClient } from "@/lib/supabase/client";
-import { libraryPhotoError, readCaptureDay } from "@/lib/photo-date";
+import { formatCaptureDay } from "@/lib/photo-date";
 import { resizeToJpeg } from "@/lib/photo";
-import { todayCentral } from "@/lib/rules";
+import { todayCentral, weekStartOf } from "@/lib/rules";
+import { DEFAULT_TIME_ZONE } from "@/lib/week";
 
 type Kind = "gym" | "rest" | "excuse";
 type Source = "camera" | "library";
 
-export default function CheckinForm({ userId, restDaysLeft }: { userId: string; restDaysLeft: number }) {
+export default function CheckinForm({
+  userId,
+  restDaysLeft,
+  today = todayCentral(),
+  timeZone = DEFAULT_TIME_ZONE,
+  initialDay,
+}: {
+  userId: string;
+  restDaysLeft: number;
+  /** Today in the member's timezone. Defaults to US Central. */
+  today?: string;
+  timeZone?: string;
+  /** Day the picker opens on. Defaults to today. */
+  initialDay?: string;
+}) {
+  const weekStart = weekStartOf(today);
   const [kind, setKind] = useState<Kind>("gym");
   const [photo, setPhoto] = useState<File | null>(null);
   const [source, setSource] = useState<Source | null>(null);
-  const [capturedOn, setCapturedOn] = useState<string | null>(null);
+  const [postDay, setPostDay] = useState(initialDay && initialDay >= weekStart && initialDay <= today ? initialDay : today);
   const [caption, setCaption] = useState("");
   const [reason, setReason] = useState<"sick" | "injured">("sick");
   const [note, setNote] = useState("");
   const [isPublic, setIsPublic] = useState(false);
   const [preview, setPreview] = useState("");
   const [pending, setPending] = useState(false);
-  const [reading, setReading] = useState(false);
   const [message, setMessage] = useState("");
   const cameraInput = useRef<HTMLInputElement>(null);
   const libraryInput = useRef<HTMLInputElement>(null);
@@ -43,62 +58,49 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
   function clearPhoto() {
     replacePreview(null);
     setSource(null);
-    setCapturedOn(null);
   }
 
   function openPicker(input: HTMLInputElement | null) {
-    if (!input || reading || pending) return;
+    if (!input || pending) return;
     input.value = "";
     input.click();
   }
 
-  async function onFile(event: React.ChangeEvent<HTMLInputElement>, picked: Source) {
+  function chooseDay(next: string) {
+    if (!next) return;
+    if (next < weekStart || next > today) {
+      setMessage("Choose a day from this week, through today.");
+      return;
+    }
+    setMessage("");
+    setPostDay(next);
+    if (next !== today && source === "camera") clearPhoto();
+  }
+
+  function onFile(event: React.ChangeEvent<HTMLInputElement>, picked: Source) {
     const file = event.target.files?.[0] ?? null;
     event.target.value = "";
     if (!file) return;
+    if (picked === "camera" && postDay !== today) return;
     setMessage("");
-    if (picked === "camera") {
-      setCapturedOn(null);
-      setSource("camera");
-      replacePreview(file);
-      return;
-    }
-    setReading(true);
-    try {
-      const captured = await readCaptureDay(file);
-      const error = libraryPhotoError(captured, todayCentral());
-      if (error) {
-        clearPhoto();
-        setMessage(error);
-        return;
-      }
-      setCapturedOn(captured);
-      setSource("library");
-      replacePreview(file);
-    } finally {
-      setReading(false);
-    }
+    setSource(picked);
+    replacePreview(file);
   }
 
+  const showCamera = postDay === today;
+  const backfill = postDay !== today;
   const restBlocked = kind === "rest" && restDaysLeft === 0;
   const requiredMissing = ((kind === "gym" || kind === "excuse") && !photo) ||
     (kind === "excuse" && (!note.trim() || !reason));
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || reading || requiredMissing || restBlocked) return;
+    if (pending || requiredMissing || restBlocked) return;
     setPending(true);
     setMessage("");
     try {
       let photoPath: string | undefined;
       if (photo && (kind === "gym" || kind === "excuse")) {
-        if (source === "library") {
-          const error = libraryPhotoError(capturedOn, todayCentral());
-          if (error) {
-            setMessage(error);
-            return;
-          }
-        }
         let blob: Blob;
         try {
           blob = await resizeToJpeg(photo);
@@ -122,8 +124,9 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
         reason: kind === "excuse" ? reason : undefined,
         note: kind === "excuse" ? note : undefined,
         isPublic: kind === "gym" && isPublic,
-        source: source ?? "camera",
-        capturedOn: source === "library" ? capturedOn ?? undefined : undefined,
+        source: showCamera ? (source ?? "camera") : "library",
+        day: postDay,
+        timeZone,
       });
       if (!result.ok) {
         setMessage(result.message);
@@ -145,13 +148,18 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-5">
+      <label>
+        <span className="field-label">Day</span>
+        <input type="date" className="field" value={postDay} min={weekStart} max={today}
+          onChange={(event) => chooseDay(event.target.value)} />
+      </label>
       <fieldset>
         <legend className="field-label">Check-in type</legend>
         <div className="flex rounded-full bg-surface p-1">
           {kinds.map(({ value, label, Icon }) => {
             const blocked = value === "rest" && restDaysLeft === 0;
             return (
-              <button key={value} type="button" disabled={blocked} aria-pressed={kind === value}
+                <button key={value} type="button" disabled={blocked} aria-pressed={kind === value}
                 onClick={() => { setKind(value); setMessage(""); }}
                 className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${kind === value ? "bg-fg text-bg" : "text-mute"}`}>
                 <Icon size={18} aria-hidden="true" />{label}
@@ -165,39 +173,50 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
       {kind !== "rest" && <>
         {/* Two inputs on purpose. iOS keeps a capture mode if it is toggled on one element,
             and a Home Screen web app then opens the camera for the library button too. */}
-        <input ref={cameraInput} className="sr-only" type="file" accept="image/*" capture="environment"
-          aria-label="Take photo" onChange={(event) => void onFile(event, "camera")} />
+        {showCamera && (
+          <input ref={cameraInput} className="sr-only" type="file" accept="image/*" capture="environment"
+            aria-label="Take photo" onChange={(event) => onFile(event, "camera")} />
+        )}
         <input ref={libraryInput} className="sr-only" type="file" accept="image/*"
-          aria-label="Choose from library" onChange={(event) => void onFile(event, "library")} />
+          aria-label="Choose from library" onChange={(event) => onFile(event, "library")} />
         <div>
           {preview ? (
             <div className="relative aspect-[4/5] overflow-hidden rounded-[20px] border border-line-strong bg-raised">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={preview} alt="Selected check-in photo" className="h-full w-full object-cover" />
               <div className="absolute inset-x-3 top-3 flex flex-wrap justify-end gap-2">
-                <button type="button" disabled={pending || reading} onClick={() => openPicker(cameraInput.current)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-bg/85 px-4 text-sm font-medium backdrop-blur-sm disabled:opacity-40">
-                  <XIcon size={16} aria-hidden="true" /> Retake
-                </button>
-                <button type="button" disabled={pending || reading} onClick={() => openPicker(libraryInput.current)}
+                {showCamera && (
+                  <button type="button" disabled={pending} onClick={() => openPicker(cameraInput.current)}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-bg/85 px-4 text-sm font-medium backdrop-blur-sm disabled:opacity-40">
+                    <XIcon size={16} aria-hidden="true" /> Retake
+                  </button>
+                )}
+                <button type="button" disabled={pending} onClick={() => openPicker(libraryInput.current)}
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-bg/85 px-4 text-sm font-medium backdrop-blur-sm disabled:opacity-40">
                   {source === "library" ? "Choose another" : "Library"}
                 </button>
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => openPicker(cameraInput.current)} disabled={reading || pending}
-                className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 rounded-[20px] border border-dashed border-line-strong bg-surface px-3 text-center text-mute disabled:opacity-40">
-                <CameraIcon size={32} aria-hidden="true" />
-                <span className="text-sm font-medium leading-tight">Take photo</span>
-              </button>
-              <button type="button" onClick={() => openPicker(libraryInput.current)} disabled={reading || pending} aria-busy={reading}
+            <div className={showCamera ? "grid grid-cols-2 gap-3" : "grid grid-cols-1"}>
+              {showCamera && (
+                <button type="button" onClick={() => openPicker(cameraInput.current)} disabled={pending}
+                  className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 rounded-[20px] border border-dashed border-line-strong bg-surface px-3 text-center text-mute disabled:opacity-40">
+                  <CameraIcon size={32} aria-hidden="true" />
+                  <span className="text-sm font-medium leading-tight">Take photo</span>
+                </button>
+              )}
+              <button type="button" onClick={() => openPicker(libraryInput.current)} disabled={pending}
                 className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 rounded-[20px] border border-dashed border-line-strong bg-surface px-3 text-center text-mute disabled:opacity-40">
                 <ImagesIcon size={32} aria-hidden="true" />
-                <span className="text-sm font-medium leading-tight">{reading ? "Reading photo" : "Choose from library"}</span>
+                <span className="text-sm font-medium leading-tight">Choose from library</span>
               </button>
             </div>
+          )}
+          {backfill && (
+            <p className="mt-2 text-sm text-mute">
+              This counts for {formatCaptureDay(postDay)}. The feed will say posted later.
+            </p>
           )}
         </div>
 
@@ -245,8 +264,8 @@ export default function CheckinForm({ userId, restDaysLeft }: { userId: string; 
       </>}
 
       {message && <p role="alert" className="field-error">{message}</p>}
-      <button type="submit" disabled={pending || reading || requiredMissing || restBlocked} className="btn btn-primary btn-block">
-        {pending ? "Posting" : "Post check-in"}
+      <button type="submit" disabled={pending || requiredMissing || restBlocked} className="btn btn-primary btn-block">
+        {pending ? "Posting" : backfill ? "Post missed day" : "Post check-in"}
       </button>
     </form>
   );

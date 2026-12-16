@@ -17,7 +17,7 @@ export async function getPublicWorkouts(limit = 30): Promise<WorkoutPostData[]> 
     const admin = createAdminClient();
     const { data: checkins, error } = await admin
       .from("checkins")
-      .select("id, user_id, photo_path, caption, created_at")
+      .select("id, user_id, photo_path, caption, created_at, backfilled")
       .eq("type", "gym")
       .eq("is_public", true)
       .eq("hidden", false)
@@ -49,6 +49,7 @@ export async function getPublicWorkouts(limit = 30): Promise<WorkoutPostData[]> 
         photoUrl,
         caption: item.caption,
         when: formatWhen(item.created_at),
+        backfilled: item.backfilled === true,
       }];
     });
   } catch {
