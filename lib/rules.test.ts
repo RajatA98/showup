@@ -107,37 +107,22 @@ describe("wall of shame card", () => {
     expect(c.report.length).toBeGreaterThan(20);
   });
 
-  it("a rejected excuse card carries the reason and the note", () => {
-    const c = buildCard({
-      name: "Marcus",
-      streakLost: 9,
-      kind: "rejected",
-      reason: "sick",
-      note: "Thermometer, 98.6",
-    });
-    expect(c).toMatchObject({
-      excuse: "Sick",
-      evidence: "Thermometer, 98.6",
-      ruling: "Rejected",
-    });
+  it("a rejected excuse card never shows the reason", () => {
+    const c = buildCard({ name: "Sam", streakLost: 9, kind: "rejected" });
+    expect(c).toMatchObject({ excuse: "Excuse rejected", evidence: "Stays in the group", ruling: "Rejected" });
+    for (let pick = 0; pick < 6; pick++) {
+      expect(cannedReport({ name: "Sam", kind: "rejected", streakLost: 9, pick })).not.toMatch(/sick|injur/i);
+    }
   });
 
-  it("caps the name at 20 characters and the note at 80", () => {
-    const c = buildCard({
-      name: "A".repeat(50),
-      streakLost: 1,
-      kind: "rejected",
-      reason: "injured",
-      note: "n".repeat(200),
-    });
-    expect(c.name.length).toBe(20);
-    expect(c.evidence.length).toBe(80);
+  it("caps the name at 20 characters", () => {
+    expect(buildCard({ name: "A".repeat(50), streakLost: 1, kind: "rejected" }).name.length).toBe(20);
   });
 
   it("pre-written reports never use a pronoun or an exclamation mark", () => {
     for (let pick = 0; pick < 6; pick++) {
       for (const kind of ["no_show", "rejected"] as const) {
-        const text = cannedReport({ name: "Sam", kind, reason: "sick", streakLost: 4, pick });
+        const text = cannedReport({ name: "Sam", kind, streakLost: 4, pick });
         expect(text).not.toMatch(/\b(he|she|him|her|his|hers)\b/i);
         expect(text).not.toContain("!");
         expect(text).toContain("Sam");

@@ -24,10 +24,10 @@ const STATUS_TEXT: Record<BoardRowStatus, string> = {
 
 function StatusChip({ status, onWall, label }: { status: BoardRowStatus; onWall?: boolean; label?: string }) {
   if (onWall) return <span className="chip chip-shame">On the Wall of Shame</span>;
-  if (label) return <span className="chip">{label}</span>;
+  if (label && status === "none") return <span className="chip">{label}</span>;
   if (status === "none") return <span className="text-xs text-dim">{STATUS_TEXT.none}</span>;
   const tone = status === "checked_in" ? "chip-ok" : status === "pending" ? "chip-ember" : "";
-  return <span className={`chip ${tone}`}>{STATUS_TEXT[status]}</span>;
+  return <span className={`chip ${tone}`}>{label ?? STATUS_TEXT[status]}</span>;
 }
 
 /** One person on a group board. Meant to sit in a `.card` list with `divide-y divide-line`. */

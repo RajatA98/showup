@@ -218,21 +218,15 @@ async function postMiss(
     (row) => row.day > item.week.weekEnd && (row.type === "gym" || row.type === "rest"),
   ).length;
   const next = streakAfterMiss(item.profile.streak, later);
-  const reason = judgment.kind === "rejected" ? judgment.reason : undefined;
-  const note = judgment.kind === "rejected" ? judgment.note : undefined;
   const report = await writeReport({
     name: item.profile.display_name,
     kind: judgment.kind,
-    reason,
-    note,
     streakLost: next.streakLost,
   });
   const card = buildCard({
     name: item.profile.display_name,
     streakLost: next.streakLost,
     kind: judgment.kind,
-    reason,
-    note,
     report,
   });
 
@@ -249,11 +243,15 @@ async function postMiss(
   });
   if (insertError && insertError.code !== "23505") return false;
 
-  const { error: updateError } = await admin
+  // Only when the streak is still the one judged. A check-in that landed while the
+  // report was being written leaves the week open, and the next run settles it.
+  const { data: updated, error: updateError } = await admin
     .from("profiles")
     .update({ streak: next.streak, on_wall: next.onWall })
-    .eq("id", item.profile.id);
-  if (updateError) return false;
+    .eq("id", item.profile.id)
+    .eq("streak", item.profile.streak)
+    .select("id");
+  if (updateError || !updated?.length) return false;
 
   const { error: closingError } = await admin.from("week_closings").upsert(
     { user_id: item.profile.id, week_start: item.week.weekStart, missed: true },

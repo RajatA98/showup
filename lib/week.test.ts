@@ -102,13 +102,15 @@ describe("monday close", () => {
     expect(judgeWeek({ days, memberSince: "2026-01-01", checkins })).toEqual({ missed: false });
   });
 
-  it("is a no-show when a day is empty or the excuse is still pending", () => {
+  it("is a no-show when a day is empty", () => {
     expect(judgeWeek({
       days,
       memberSince: "2026-01-01",
       checkins: days.slice(1).map((day) => checkin({ day, type: "gym" })),
     })).toEqual({ missed: true, kind: "no_show" });
+  });
 
+  it("an excuse nobody ruled on counts as approved", () => {
     expect(judgeWeek({
       days,
       memberSince: "2026-01-01",
@@ -116,7 +118,7 @@ describe("monday close", () => {
         checkin({ day: days[0], type: "excuse", excuseStatus: "pending", excuseReason: "sick" }),
         ...days.slice(1).map((day) => checkin({ day, type: "gym" })),
       ],
-    })).toEqual({ missed: true, kind: "no_show" });
+    })).toEqual({ missed: false });
   });
 
   it("uses a rejected excuse when that is why a day does not count", () => {
@@ -133,7 +135,7 @@ describe("monday close", () => {
         }),
         ...days.slice(1).map((day) => checkin({ day, type: "gym" })),
       ],
-    })).toEqual({ missed: true, kind: "rejected", reason: "injured", note: "Wrist" });
+    })).toEqual({ missed: true, kind: "rejected" });
   });
 
   it("does not require days from before the member joined", () => {
@@ -147,6 +149,12 @@ describe("monday close", () => {
       memberSince: "2026-12-20",
       checkins: [],
     })).toEqual({ missed: false });
+  });
+
+  it("the sign-up day itself is not required, the next day is", () => {
+    const friday = days.slice(5).map((day) => checkin({ day, type: "gym" }));
+    expect(judgeWeek({ days, memberSince: days[4], checkins: friday })).toEqual({ missed: false });
+    expect(judgeWeek({ days, memberSince: days[3], checkins: friday })).toEqual({ missed: true, kind: "no_show" });
   });
 
   it("keeps check-ins that already happened in the new week", () => {

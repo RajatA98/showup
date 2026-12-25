@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { PlusIcon, UsersThreeIcon } from "@phosphor-icons/react/dist/ssr";
 import GroupList, { CreateGroupForm, type GroupSummary } from "@/components/GroupList";
 import AppShell from "@/components/ui/AppShell";
-import { todayCentral } from "@/lib/rules";
+import { DEFAULT_TIME_ZONE, openWeekStart } from "@/lib/week";
 import { createClient, getUser } from "@/lib/supabase/server";
 
 export const metadata = { title: "Friends | Showup" };
@@ -56,7 +56,7 @@ export default async function FriendsPage({
       supabase
         .from("checkins")
         .select("user_id")
-        .eq("day", todayCentral())
+        .gte("day", openWeekStart(new Date(), DEFAULT_TIME_ZONE))
         .eq("type", "excuse")
         .eq("excuse_status", "pending")
         .in("user_id", memberIds),

@@ -20,9 +20,13 @@ describe("CONNECTED_APPS", () => {
       for (const key of REQUIRED) {
         expect(app[key], `${app.id}.${key}`).toBeTruthy();
       }
-      expect(app.status).toBe("coming-soon");
-      expect(connectionStatusLabel(app.status)).toBe("Coming soon");
+      expect(connectionStatusLabel(app.status)).toBeTruthy();
     }
+  });
+
+  it("offers Apple Health now and says Garmin goes through it on iPhone", () => {
+    const status = Object.fromEntries(CONNECTED_APPS.map((app) => [app.id, app.status]));
+    expect(status).toEqual({ "apple-health": "available", "health-connect": "coming-soon", garmin: "through-apple-health" });
   });
 
   it("describes how Apple Watch reaches ShowUp", () => {

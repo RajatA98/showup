@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { AppleLogoIcon, HeartbeatIcon, WatchIcon } from "@phosphor-icons/react/dist/ssr";
 import {
   connectionStatusLabel,
@@ -12,19 +13,11 @@ const ICONS = {
   garmin: WatchIcon,
 } as const satisfies Record<ConnectedAppIcon, typeof AppleLogoIcon>;
 
-/** One row per connection. The status switch is where a real connect action goes later. */
 function ConnectionStatus({ status }: { status: ConnectionStatus }) {
-  switch (status) {
-    case "coming-soon":
-      return <span className="chip shrink-0 whitespace-nowrap">{connectionStatusLabel(status)}</span>;
-    default: {
-      const uncovered: never = status;
-      return uncovered;
-    }
-  }
+  return <span className="chip shrink-0 whitespace-nowrap">{connectionStatusLabel(status)}</span>;
 }
 
-function ConnectedAppRow({ app }: { app: ConnectedApp }) {
+function ConnectedAppRow({ app, action }: { app: ConnectedApp; action?: ReactNode }) {
   const Icon = ICONS[app.icon];
   return (
     <li className="flex items-start gap-3 px-4 py-3.5" data-connection-id={app.id}>
@@ -38,18 +31,25 @@ function ConnectedAppRow({ app }: { app: ConnectedApp }) {
         <p className="font-semibold leading-snug">{app.name}</p>
         <p className="mt-0.5 text-sm text-mute">{app.description}</p>
         <div className="mt-2">
-          <ConnectionStatus status={app.status} />
+          {action ?? <ConnectionStatus status={app.status} />}
         </div>
       </div>
     </li>
   );
 }
 
-export default function ConnectedApps({ apps }: { apps: readonly ConnectedApp[] }) {
+/** One row per connection. A row in `actions` shows its controls in place of the status. */
+export default function ConnectedApps({
+  apps,
+  actions = {},
+}: {
+  apps: readonly ConnectedApp[];
+  actions?: Record<string, ReactNode>;
+}) {
   return (
     <ul className="card divide-y divide-line overflow-hidden">
       {apps.map((app) => (
-        <ConnectedAppRow key={app.id} app={app} />
+        <ConnectedAppRow key={app.id} app={app} action={actions[app.id]} />
       ))}
     </ul>
   );
