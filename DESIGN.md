@@ -29,7 +29,7 @@ Only motion is settled so far. Colour, type and layout are still being decided, 
 | `--ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | Moves that start and end on screen |
 
 **Patterns**
-- **Tabs:** one pill slides to the tapped tab and its icon fills in. Pages never slide sideways between tabs.
+- **Tabs:** one glass droplet slides to the tapped tab and its icon fills in. A thumb can scrub across the bar; the droplet follows, then settles on the tab under the finger. Pages never slide sideways between tabs.
 - **Check-in:** the pill fades out and the plus makes a quarter turn.
 - **List to detail** (opening a group): the new page may slide in from the right; back is the mirror.
 - **Quick tasks:** a bottom sheet over a dimmed page, dragged down to close.
