@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import TabBar from "@/components/ui/TabBar";
 import "./globals.css";
 
 const geist = Geist({ variable: "--font-geist", subsets: ["latin"] });
@@ -26,12 +27,17 @@ export const viewport: Viewport = {
   themeColor: "#0c0c0e",
   width: "device-width",
   initialScale: 1,
+  // The page runs under the home indicator, so the floating nav sits over it.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${geist.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <TabBar />
+      </body>
     </html>
   );
 }
