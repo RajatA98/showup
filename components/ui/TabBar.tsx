@@ -16,9 +16,11 @@ import {
   clampDropletDeform,
   dropletDeform,
   hitTestNavStrip,
+  navDropletRestScale,
+  navDropletScaleAt,
   navHrefForSlot,
   navKeyForSlot,
-  navPillOffsetForTab,
+  navPillOffsetForDest,
   type NavStripMetrics,
   type NavStripRect,
   type TabKey,
@@ -56,8 +58,9 @@ function settled(spring: Spring, target: number, pos = 0.35, vel = 8) {
 function slotOf(tab: TabKey | null): number | null {
   if (tab === "workouts") return 0;
   if (tab === "friends") return 1;
-  if (tab === "wall") return 2;
-  if (tab === "settings") return 3;
+  if (tab === "checkin") return 2;
+  if (tab === "wall") return 3;
+  if (tab === "settings") return 4;
   return null;
 }
 
@@ -70,18 +73,29 @@ type GlassLayout = {
 function measureGlass(el: HTMLElement): GlassLayout {
   const box = el.getBoundingClientRect();
   const tabs = [...el.querySelectorAll<HTMLElement>(".nav-tab")].map((tab) => tab.getBoundingClientRect());
+  const plusEl = el.querySelector<HTMLElement>(".nav-plus");
+  const pillEl = el.querySelector<HTMLElement>(".nav-pill");
+  const plus = plusEl?.getBoundingClientRect();
   const first = tabs[0];
   const second = tabs[1];
   const third = tabs[2];
   const tabWidth = first?.width ?? 0;
+  const metrics: NavStripMetrics = {
+    paddingX: first ? first.left - box.left : 0,
+    tabWidth,
+    plusColumn: second && third ? Math.max(0, third.left - second.right) : 0,
+    plusWidth: plusEl?.offsetWidth || plus?.width || 0,
+    pillHeight: pillEl?.offsetHeight || first?.height || 0,
+  };
+  const tabOffsets = tabs.map((tab) => tab.left - (first?.left ?? 0));
+  const plusRest =
+    plus && first
+      ? plus.left - first.left + ((plusEl?.offsetWidth || plus.width) - tabWidth) / 2
+      : navPillOffsetForDest(2, metrics);
   return {
     rect: { left: box.left, width: box.width },
-    metrics: {
-      paddingX: first ? first.left - box.left : 0,
-      tabWidth,
-      plusColumn: second && third ? Math.max(0, third.left - second.right) : 0,
-    },
-    offsets: tabs.map((tab) => tab.left - (first?.left ?? 0)),
+    metrics,
+    offsets: [tabOffsets[0] ?? 0, tabOffsets[1] ?? 0, plusRest, tabOffsets[2] ?? 0, tabOffsets[3] ?? 0],
   };
 }
 
@@ -93,6 +107,10 @@ function paintPill(
   scaleY: number,
 ) {
   pill.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scaleX}, ${scaleY})`;
+}
+
+function restOffset(layout: GlassLayout, slot: number): number {
+  return layout.offsets[slot] ?? navPillOffsetForDest(slot, layout.metrics);
 }
 
 /**
@@ -153,7 +171,7 @@ export default function TabBar() {
   });
 
   const lit = preview ?? tapped ?? current;
-  const showPill = lit !== "checkin" || scrubbing;
+  const showPill = lit !== null;
   const barVisible = current !== null;
 
   const clearSuppressClick = () => {
@@ -189,20 +207,25 @@ export default function TabBar() {
   }, []);
 
   const snapTo = useCallback(
-    (x: number, scale = 1, lift = 0) => {
+    (x: number, scaleX = 1, scaleY = scaleX, lift = 0) => {
       const p = pose.current;
       p.x = { x, v: 0 };
-      p.scaleX = { x: scale, v: 0 };
-      p.scaleY = { x: scale, v: 0 };
+      p.scaleX = { x: scaleX, v: 0 };
+      p.scaleY = { x: scaleY, v: 0 };
       p.lift = { x: lift, v: 0 };
       p.targetX = x;
-      p.targetScaleX = scale;
-      p.targetScaleY = scale;
+      p.targetScaleX = scaleX;
+      p.targetScaleY = scaleY;
       p.targetLift = lift;
       paint();
     },
     [paint],
   );
+
+  const morphAt = (offset: number) => {
+    const layout = layoutRef.current;
+    return layout ? navDropletScaleAt(offset, layout.metrics) : { scaleX: 1, scaleY: 1 };
+  };
 
   const tick = useCallback(
     (now: number, last: number) => {
@@ -213,8 +236,9 @@ export default function TabBar() {
         if (!reduceMotion.current) {
           const raw = dropletDeform(drag.current.velocity);
           const deform = clampDropletDeform(raw.scaleX, raw.scaleY);
-          p.targetScaleX = deform.scaleX * PRESS_SCALE;
-          p.targetScaleY = deform.scaleY * PRESS_SCALE;
+          const morph = morphAt(p.x.x);
+          p.targetScaleX = deform.scaleX * PRESS_SCALE * morph.scaleX;
+          p.targetScaleY = deform.scaleY * PRESS_SCALE * morph.scaleY;
         }
       } else {
         stepSpring(p.x, p.targetX, dt, 420, 41);
@@ -249,7 +273,7 @@ export default function TabBar() {
   const startLoop = useCallback(() => {
     if (reduceMotion.current) {
       const p = pose.current;
-      snapTo(p.dragging ? p.x.x : p.targetX, p.dragging ? p.targetScaleX : 1, 0);
+      snapTo(p.dragging ? p.x.x : p.targetX, p.targetScaleX, p.targetScaleY, 0);
       return;
     }
     if (frame.current) return;
@@ -261,13 +285,15 @@ export default function TabBar() {
       const layout = layoutRef.current;
       const slot = slotOf(tab);
       if (!layout || slot === null) return;
-      const x = layout.offsets[slot] ?? navPillOffsetForTab(slot, layout.metrics);
+      const x = restOffset(layout, slot);
+      const morph = navDropletRestScale(slot, layout.metrics);
+      const press = lift ? PRESS_SCALE : 1;
       const p = pose.current;
       p.targetX = x;
-      p.targetScaleX = lift ? PRESS_SCALE : 1;
-      p.targetScaleY = lift ? PRESS_SCALE : 1;
+      p.targetScaleX = morph.scaleX * press;
+      p.targetScaleY = morph.scaleY * press;
       p.targetLift = lift && !reduceMotion.current ? LIFT_PX : 0;
-      if (reduceMotion.current) snapTo(x);
+      if (reduceMotion.current) snapTo(x, morph.scaleX, morph.scaleY);
       else startLoop();
     },
     [snapTo, startLoop],
@@ -282,7 +308,8 @@ export default function TabBar() {
     const tab = preview ?? tapped ?? current;
     const slot = slotOf(tab);
     if (!placed.current && slot !== null) {
-      snapTo(layout.offsets[slot] ?? navPillOffsetForTab(slot, layout.metrics));
+      const morph = navDropletRestScale(slot, layout.metrics);
+      snapTo(restOffset(layout, slot), morph.scaleX, morph.scaleY);
       placed.current = true;
       return;
     }
@@ -300,7 +327,7 @@ export default function TabBar() {
   });
 
   // Bind observers to the bar itself. Preview/tapped changes must not tear
-  // these down, or a mid-scrub rAF loop would freeze when the thumb crosses a tab.
+  // these down, or a mid-scrub rAF loop would freeze when the thumb crosses a tab or plus.
   useEffect(() => {
     if (!barVisible) return;
     const glass = glassRef.current;
@@ -393,7 +420,6 @@ export default function TabBar() {
     clearSuppressClick();
     if (event.button !== 0) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    if ((event.target as Element).closest(".nav-plus")) return;
     const glass = glassRef.current;
     if (!glass) return;
     layoutRef.current = measureGlass(glass);
@@ -412,8 +438,9 @@ export default function TabBar() {
     };
     pose.current.pressed = true;
     if (!reduceMotion.current) {
-      pose.current.targetScaleX = PRESS_SCALE;
-      pose.current.targetScaleY = PRESS_SCALE;
+      const morph = morphAt(pose.current.x.x);
+      pose.current.targetScaleX = PRESS_SCALE * morph.scaleX;
+      pose.current.targetScaleY = PRESS_SCALE * morph.scaleY;
       pose.current.targetLift = LIFT_PX;
       startLoop();
     }
@@ -448,15 +475,16 @@ export default function TabBar() {
     const deform = reduceMotion.current
       ? { scaleX: 1, scaleY: 1 }
       : clampDropletDeform(raw.scaleX, raw.scaleY);
+    const morph = navDropletScaleAt(hit.offset, layout.metrics);
     const press = reduceMotion.current ? 1 : PRESS_SCALE;
     pose.current.x.x = hit.offset;
     pose.current.x.v = 0;
     pose.current.targetX = hit.offset;
-    pose.current.targetScaleX = deform.scaleX * press;
-    pose.current.targetScaleY = deform.scaleY * press;
+    pose.current.targetScaleX = deform.scaleX * press * morph.scaleX;
+    pose.current.targetScaleY = deform.scaleY * press * morph.scaleY;
     pose.current.targetLift = reduceMotion.current ? 0 : LIFT_PX;
     if (reduceMotion.current) {
-      snapTo(hit.offset);
+      snapTo(hit.offset, morph.scaleX, morph.scaleY);
     } else {
       // Track the thumb on this frame; scale still springs toward the stretch.
       pose.current.scaleX.x = pose.current.scaleX.x * 0.35 + pose.current.targetScaleX * 0.65;
@@ -496,15 +524,18 @@ export default function TabBar() {
 
   if (!current) return null;
 
+  const suppressNav = (event: { preventDefault: () => void }) => {
+    if (!suppressClick.current) return false;
+    event.preventDefault();
+    return true;
+  };
+
   const renderTab = ({ key, href, label, Icon, slot }: Tab) => (
     <Link
       key={key}
       href={href}
       onNavigate={(event) => {
-        if (suppressClick.current) {
-          event.preventDefault();
-          return;
-        }
+        if (suppressNav(event)) return;
         setTapped(key);
       }}
       onClick={(event) => {
@@ -549,10 +580,19 @@ export default function TabBar() {
         {LEFT.map(renderTab)}
         <Link
           href="/checkin"
-          onNavigate={() => setTapped("checkin")}
+          onNavigate={(event) => {
+            if (suppressNav(event)) return;
+            setTapped("checkin");
+          }}
+          onClick={(event) => {
+            if (!suppressClick.current) return;
+            event.preventDefault();
+            event.stopPropagation();
+          }}
           aria-label="Check in"
           aria-current={current === "checkin" ? "page" : undefined}
           data-lit={lit === "checkin"}
+          draggable={false}
           className="nav-plus"
         >
           <PlusIcon size={26} weight="bold" aria-hidden="true" />

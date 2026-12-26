@@ -15,12 +15,14 @@ export function activeTab(pathname: string): TabKey | null {
   return Object.hasOwn(SECTIONS, section) ? SECTIONS[section] : null;
 }
 
-/** Main tabs from left to right. The check-in button sits between slots 1 and 2. */
-export const NAV_TAB_SLOTS = [0, 1, 2, 3] as const;
-export type NavTabSlot = (typeof NAV_TAB_SLOTS)[number];
+/** Five scrub destinations from left to right, including the check-in plus. */
+export const NAV_DEST_SLOTS = [0, 1, 2, 3, 4] as const;
+export type NavDestSlot = (typeof NAV_DEST_SLOTS)[number];
 
-export const NAV_TAB_HREFS = ["/workouts", "/friends", "/wall", "/settings"] as const;
-export const NAV_TAB_KEYS = ["workouts", "friends", "wall", "settings"] as const;
+export const NAV_DEST_HREFS = ["/workouts", "/friends", "/checkin", "/wall", "/settings"] as const;
+export const NAV_DEST_KEYS = ["workouts", "friends", "checkin", "wall", "settings"] as const;
+
+export const CHECKIN_DEST = 2 as const;
 
 export type NavStripRect = {
   left: number;
@@ -31,10 +33,12 @@ export type NavStripMetrics = {
   paddingX: number;
   tabWidth: number;
   plusColumn: number;
+  plusWidth: number;
+  pillHeight: number;
 };
 
 export type NavStripHit = {
-  index: NavTabSlot;
+  index: NavDestSlot;
   /** Pill translateX in px from the first tab. Continuous while the thumb moves. */
   offset: number;
 };
@@ -55,24 +59,38 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-export function navTabSlot(index: number): NavTabSlot {
+export function navDestSlot(index: number): NavDestSlot {
   if (!Number.isFinite(index)) return 0;
-  return clamp(Math.round(index), 0, 3) as NavTabSlot;
+  return clamp(Math.round(index), 0, 4) as NavDestSlot;
 }
 
 export function navStripReady(rect: NavStripRect, metrics: NavStripMetrics): boolean {
   return rect.width > 0 && metrics.tabWidth > 0;
 }
 
-/** Resting pill offset for a tab, in px from the first tab. */
-export function navPillOffsetForTab(index: number, metrics: NavStripMetrics): number {
+function plusWidthOf(metrics: NavStripMetrics): number {
+  if (metrics.plusWidth > 0) return metrics.plusWidth;
+  if (metrics.plusColumn > 0) return Math.min(metrics.plusColumn, metrics.tabWidth);
+  return metrics.tabWidth;
+}
+
+function pillHeightOf(metrics: NavStripMetrics): number {
+  return metrics.pillHeight > 0 ? metrics.pillHeight : plusWidthOf(metrics);
+}
+
+/** Resting pill offset for a destination, in px from the first tab. */
+export function navPillOffsetForDest(index: number, metrics: NavStripMetrics): number {
   if (metrics.tabWidth <= 0) return 0;
-  const slot = navTabSlot(index);
-  return slot <= 1 ? slot * metrics.tabWidth : slot * metrics.tabWidth + metrics.plusColumn;
+  const slot = navDestSlot(index);
+  if (slot <= 1) return slot * metrics.tabWidth;
+  if (slot === CHECKIN_DEST) {
+    return metrics.tabWidth * 2 + (metrics.plusColumn - metrics.tabWidth) / 2;
+  }
+  return (slot - 1) * metrics.tabWidth + metrics.plusColumn;
 }
 
 export function navPillTravel(metrics: NavStripMetrics): { min: number; max: number } {
-  return { min: 0, max: navPillOffsetForTab(3, metrics) };
+  return { min: 0, max: navPillOffsetForDest(4, metrics) };
 }
 
 function rubberDistance(overflow: number, dimension: number): number {
@@ -87,24 +105,25 @@ export function rubberBand(value: number, min: number, max: number, dimension: n
   return value;
 }
 
-/** Which tab the thumb is over. The check-in column splits to the nearer neighbour. */
-export function navTabIndexAt(
+/** Which of the five destinations the thumb is over, including the check-in plus. */
+export function navDestIndexAt(
   pointerX: number,
   rect: NavStripRect,
   metrics: NavStripMetrics,
-): NavTabSlot {
+): NavDestSlot {
   if (!navStripReady(rect, metrics) || !Number.isFinite(pointerX)) return 0;
   const x = pointerX - rect.left - metrics.paddingX;
   const tab = metrics.tabWidth;
   const plus = metrics.plusColumn;
   if (x < tab) return 0;
-  if (x < tab * 2 + plus / 2) return 1;
-  if (x < tab * 3 + plus) return 2;
-  return 3;
+  if (x < tab * 2) return 1;
+  if (x < tab * 2 + plus) return 2;
+  if (x < tab * 3 + plus) return 3;
+  return 4;
 }
 
 /**
- * Maps a pointer across the glass bar to a live tab and a continuous pill offset.
+ * Maps a pointer across the glass bar to a live destination and a continuous pill offset.
  * The pill stays centred under the thumb, then rubber-bands at the ends.
  */
 export function hitTestNavStrip(
@@ -118,8 +137,37 @@ export function hitTestNavStrip(
   const { min, max } = navPillTravel(metrics);
   const raw = pointerX - rect.left - metrics.paddingX - metrics.tabWidth / 2;
   return {
-    index: navTabIndexAt(pointerX, rect, metrics),
+    index: navDestIndexAt(pointerX, rect, metrics),
     offset: rubberBand(raw, min, max, metrics.tabWidth),
+  };
+}
+
+/** 0 on a side tab, 1 when the droplet is parked on the plus. */
+export function navPlusMorph(offset: number, metrics: NavStripMetrics): number {
+  if (metrics.tabWidth <= 0 || !Number.isFinite(offset)) return 0;
+  const plus = navPillOffsetForDest(CHECKIN_DEST, metrics);
+  const left = navPillOffsetForDest(1, metrics);
+  const right = navPillOffsetForDest(3, metrics);
+  if (offset <= left || offset >= right) return 0;
+  if (plus === left || plus === right) return offset === plus ? 1 : 0;
+  if (offset <= plus) return (offset - left) / (plus - left);
+  return (right - offset) / (right - plus);
+}
+
+/** Resting droplet scale for a destination. The plus morphs the pill into a circle. */
+export function navDropletRestScale(index: number, metrics: NavStripMetrics): DropletDeform {
+  return navDropletScaleAt(navPillOffsetForDest(index, metrics), metrics);
+}
+
+/** Continuous droplet scale as the pill travels, shrinking onto the plus. */
+export function navDropletScaleAt(offset: number, metrics: NavStripMetrics): DropletDeform {
+  if (metrics.tabWidth <= 0) return { scaleX: 1, scaleY: 1 };
+  const t = navPlusMorph(offset, metrics);
+  const plus = plusWidthOf(metrics);
+  const height = pillHeightOf(metrics);
+  return {
+    scaleX: 1 + t * (plus / metrics.tabWidth - 1),
+    scaleY: 1 + t * (plus / height - 1),
   };
 }
 
@@ -141,10 +189,10 @@ export function clampDropletDeform(scaleX: number, scaleY: number): DropletDefor
   };
 }
 
-export function navHrefForSlot(index: number): (typeof NAV_TAB_HREFS)[number] {
-  return NAV_TAB_HREFS[navTabSlot(index)];
+export function navHrefForSlot(index: number): (typeof NAV_DEST_HREFS)[number] {
+  return NAV_DEST_HREFS[navDestSlot(index)];
 }
 
-export function navKeyForSlot(index: number): (typeof NAV_TAB_KEYS)[number] {
-  return NAV_TAB_KEYS[navTabSlot(index)];
+export function navKeyForSlot(index: number): (typeof NAV_DEST_KEYS)[number] {
+  return NAV_DEST_KEYS[navDestSlot(index)];
 }

@@ -240,7 +240,7 @@ body {
   .nav-tab[data-lit="true"] .nav-icon > svg:first-child { opacity: 0; }
   .nav-tab[data-lit="true"] .nav-icon > svg:last-child { opacity: 1; }
 
-  /* One glass droplet, as wide as a tab, slides behind the lit one. It fades out for check-in. */
+  /* One glass droplet, as wide as a tab, slides behind the lit item and morphs onto the plus. */
   .nav-pill {
     /* Absolute, so it sits in the first column without pushing the tabs along. */
     position: absolute;
@@ -280,9 +280,14 @@ body {
   .nav-glass:not([data-driven="true"]):has([data-slot="1"][data-lit="true"]) .nav-pill { opacity: 1; transform: translate3d(100%, 0, 0); }
   .nav-glass:not([data-driven="true"]):has([data-slot="2"][data-lit="true"]) .nav-pill { opacity: 1; transform: translate3d(calc(200% + var(--plus-column)), 0, 0); }
   .nav-glass:not([data-driven="true"]):has([data-slot="3"][data-lit="true"]) .nav-pill { opacity: 1; transform: translate3d(calc(300% + var(--plus-column)), 0, 0); }
+  .nav-glass:not([data-driven="true"]):has(.nav-plus[data-lit="true"]) .nav-pill {
+    opacity: 1;
+    transform: translate3d(calc(200% + (var(--plus-column) - 100%) / 2), 0, 0) scale(0.82, 1);
+  }
   .nav-glass[data-driven="true"] .nav-pill { transition: opacity var(--motion-fast) var(--ease-out); }
   .nav-glass[data-driven="true"][data-show-pill="true"] .nav-pill { opacity: 1; }
-  .nav-glass[data-scrubbing="true"] .nav-tab:active { transform: none; }
+  .nav-glass[data-scrubbing="true"] .nav-tab:active,
+  .nav-glass[data-scrubbing="true"] .nav-plus:active { transform: none; }
 
   .nav-plus {
     position: relative;
@@ -297,7 +302,8 @@ body {
     background: var(--color-fg);
     color: var(--color-bg);
     box-shadow: 0 4px 12px -2px rgb(12 12 14 / 0.4);
-    touch-action: manipulation;
+    touch-action: none;
+    -webkit-user-drag: none;
     transition: transform var(--motion-fast) var(--ease-out);
   }
   /* A quarter turn on check-in, and back on the way out. */

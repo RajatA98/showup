@@ -5,19 +5,29 @@ import {
   clampDropletDeform,
   dropletDeform,
   hitTestNavStrip,
+  navDestIndexAt,
+  navDropletRestScale,
+  navDropletScaleAt,
   navHrefForSlot,
-  navPillOffsetForTab,
+  navKeyForSlot,
+  navPillOffsetForDest,
   navPillTravel,
-  navTabIndexAt,
+  navPlusMorph,
   rubberBand,
   type NavStripMetrics,
   type NavStripRect,
 } from "./nav";
 
 const RECT: NavStripRect = { left: 20, width: 360 };
-const METRICS: NavStripMetrics = { paddingX: 6, tabWidth: 70, plusColumn: 68 };
+const METRICS: NavStripMetrics = {
+  paddingX: 6,
+  tabWidth: 70,
+  plusColumn: 68,
+  plusWidth: 56,
+  pillHeight: 56,
+};
 
-/** Viewport X at the centre of a laid-out tab, skipping the check-in column. */
+/** Viewport X at the centre of a laid-out tab. Wall and Settings sit after the plus column. */
 function tabCentre(slot: 0 | 1 | 2 | 3): number {
   const left =
     RECT.left +
@@ -25,6 +35,10 @@ function tabCentre(slot: 0 | 1 | 2 | 3): number {
     slot * METRICS.tabWidth +
     (slot >= 2 ? METRICS.plusColumn : 0);
   return left + METRICS.tabWidth / 2;
+}
+
+function plusCentre(): number {
+  return RECT.left + METRICS.paddingX + METRICS.tabWidth * 2 + METRICS.plusColumn / 2;
 }
 
 describe("activeTab", () => {
@@ -41,6 +55,11 @@ describe("activeTab", () => {
     expect(activeTab("/join/ABC123")).toBe("friends");
   });
 
+  it("matches check-in on nested check-in paths", () => {
+    expect(activeTab("/checkin")).toBe("checkin");
+    expect(activeTab("/checkin/today")).toBe("checkin");
+  });
+
   it("hides the bar on sign-in, sign-up and unknown pages", () => {
     expect(activeTab("/login")).toBeNull();
     expect(activeTab("/signup")).toBeNull();
@@ -50,67 +69,80 @@ describe("activeTab", () => {
 });
 
 describe("nav pill rest positions", () => {
-  it("parks the pill on each tab, skipping the check-in column", () => {
-    expect(navPillOffsetForTab(0, METRICS)).toBe(0);
-    expect(navPillOffsetForTab(1, METRICS)).toBe(70);
-    expect(navPillOffsetForTab(2, METRICS)).toBe(208);
-    expect(navPillOffsetForTab(3, METRICS)).toBe(278);
+  it("parks the pill on each tab and on the check-in plus", () => {
+    expect(navPillOffsetForDest(0, METRICS)).toBe(0);
+    expect(navPillOffsetForDest(1, METRICS)).toBe(70);
+    expect(navPillOffsetForDest(2, METRICS)).toBe(139);
+    expect(navPillOffsetForDest(3, METRICS)).toBe(208);
+    expect(navPillOffsetForDest(4, METRICS)).toBe(278);
   });
 
-  it("clamps a wild index onto the first or last tab", () => {
-    expect(navPillOffsetForTab(-4, METRICS)).toBe(0);
-    expect(navPillOffsetForTab(9, METRICS)).toBe(278);
+  it("clamps a wild index onto the first or last destination", () => {
+    expect(navPillOffsetForDest(-4, METRICS)).toBe(0);
+    expect(navPillOffsetForDest(9, METRICS)).toBe(278);
     expect(navHrefForSlot(-1)).toBe("/workouts");
+    expect(navHrefForSlot(2)).toBe("/checkin");
     expect(navHrefForSlot(8)).toBe("/settings");
+    expect(navKeyForSlot(2)).toBe("checkin");
+    expect(navKeyForSlot(9)).toBe("settings");
   });
 
   it("returns a zero offset when the tab has no width", () => {
-    expect(navPillOffsetForTab(2, { ...METRICS, tabWidth: 0 })).toBe(0);
+    expect(navPillOffsetForDest(2, { ...METRICS, tabWidth: 0 })).toBe(0);
     expect(navPillTravel({ ...METRICS, tabWidth: 0 })).toEqual({ min: 0, max: 0 });
   });
 });
 
-describe("navTabIndexAt", () => {
-  it("maps each tab bucket, including the edges of the strip", () => {
-    expect(navTabIndexAt(RECT.left, RECT, METRICS)).toBe(0);
-    expect(navTabIndexAt(tabCentre(0), RECT, METRICS)).toBe(0);
-    expect(navTabIndexAt(tabCentre(1), RECT, METRICS)).toBe(1);
-    expect(navTabIndexAt(tabCentre(2), RECT, METRICS)).toBe(2);
-    expect(navTabIndexAt(tabCentre(3), RECT, METRICS)).toBe(3);
-    expect(navTabIndexAt(RECT.left + RECT.width, RECT, METRICS)).toBe(3);
+describe("navDestIndexAt", () => {
+  it("maps each of the five destinations, including the edges of the strip", () => {
+    expect(navDestIndexAt(RECT.left, RECT, METRICS)).toBe(0);
+    expect(navDestIndexAt(tabCentre(0), RECT, METRICS)).toBe(0);
+    expect(navDestIndexAt(tabCentre(1), RECT, METRICS)).toBe(1);
+    expect(navDestIndexAt(plusCentre(), RECT, METRICS)).toBe(2);
+    expect(navDestIndexAt(tabCentre(2), RECT, METRICS)).toBe(3);
+    expect(navDestIndexAt(tabCentre(3), RECT, METRICS)).toBe(4);
+    expect(navDestIndexAt(RECT.left + RECT.width, RECT, METRICS)).toBe(4);
   });
 
-  it("splits the check-in column to the nearer tab", () => {
+  it("lands on check-in across the whole plus column", () => {
     const plusLeft = RECT.left + METRICS.paddingX + METRICS.tabWidth * 2;
-    expect(navTabIndexAt(plusLeft + 8, RECT, METRICS)).toBe(1);
-    expect(navTabIndexAt(plusLeft + METRICS.plusColumn - 8, RECT, METRICS)).toBe(2);
+    expect(navDestIndexAt(plusLeft + 1, RECT, METRICS)).toBe(2);
+    expect(navDestIndexAt(plusLeft + METRICS.plusColumn / 2, RECT, METRICS)).toBe(2);
+    expect(navDestIndexAt(plusLeft + METRICS.plusColumn - 1, RECT, METRICS)).toBe(2);
+    expect(navDestIndexAt(plusLeft - 1, RECT, METRICS)).toBe(1);
+    expect(navDestIndexAt(plusLeft + METRICS.plusColumn + 1, RECT, METRICS)).toBe(3);
   });
 
   it("clamps pointers past either end of the bar", () => {
-    expect(navTabIndexAt(RECT.left - 80, RECT, METRICS)).toBe(0);
-    expect(navTabIndexAt(RECT.left + RECT.width + 80, RECT, METRICS)).toBe(3);
+    expect(navDestIndexAt(RECT.left - 80, RECT, METRICS)).toBe(0);
+    expect(navDestIndexAt(RECT.left + RECT.width + 80, RECT, METRICS)).toBe(4);
   });
 
   it("guards a zero-width strip", () => {
-    expect(navTabIndexAt(40, { left: 0, width: 0 }, METRICS)).toBe(0);
-    expect(navTabIndexAt(40, RECT, { ...METRICS, tabWidth: 0 })).toBe(0);
+    expect(navDestIndexAt(40, { left: 0, width: 0 }, METRICS)).toBe(0);
+    expect(navDestIndexAt(40, RECT, { ...METRICS, tabWidth: 0 })).toBe(0);
   });
 });
 
 describe("hitTestNavStrip", () => {
-  it("centres the pill under the thumb on each tab", () => {
+  it("centres the pill under the thumb on each tab and on plus", () => {
     expect(hitTestNavStrip(tabCentre(0), RECT, METRICS)).toEqual({ index: 0, offset: 0 });
     expect(hitTestNavStrip(tabCentre(1), RECT, METRICS)).toEqual({ index: 1, offset: 70 });
-    expect(hitTestNavStrip(tabCentre(2), RECT, METRICS)).toEqual({ index: 2, offset: 208 });
-    expect(hitTestNavStrip(tabCentre(3), RECT, METRICS)).toEqual({ index: 3, offset: 278 });
+    expect(hitTestNavStrip(plusCentre(), RECT, METRICS)).toEqual({ index: 2, offset: 139 });
+    expect(hitTestNavStrip(tabCentre(2), RECT, METRICS)).toEqual({ index: 3, offset: 208 });
+    expect(hitTestNavStrip(tabCentre(3), RECT, METRICS)).toEqual({ index: 4, offset: 278 });
   });
 
   it("moves the pill continuously between tabs, including across check-in", () => {
-    const midFriendsWall = (tabCentre(1) + tabCentre(2)) / 2;
-    const hit = hitTestNavStrip(midFriendsWall, RECT, METRICS);
-    expect(hit.offset).toBeGreaterThan(70);
-    expect(hit.offset).toBeLessThan(208);
-    expect(hit.offset).toBeCloseTo(139, 5);
+    const midFriendsPlus = (tabCentre(1) + plusCentre()) / 2;
+    const toPlus = hitTestNavStrip(midFriendsPlus, RECT, METRICS);
+    expect(toPlus.offset).toBeGreaterThan(70);
+    expect(toPlus.offset).toBeLessThan(139);
+
+    const midPlusWall = (plusCentre() + tabCentre(2)) / 2;
+    const fromPlus = hitTestNavStrip(midPlusWall, RECT, METRICS);
+    expect(fromPlus.offset).toBeGreaterThan(139);
+    expect(fromPlus.offset).toBeLessThan(208);
 
     const a = hitTestNavStrip(tabCentre(0) + 10, RECT, METRICS);
     const b = hitTestNavStrip(tabCentre(0) + 11, RECT, METRICS);
@@ -124,7 +156,7 @@ describe("hitTestNavStrip", () => {
     expect(left.index).toBe(0);
     expect(left.offset).toBeLessThan(min);
     expect(left.offset).toBeGreaterThan(min - METRICS.tabWidth);
-    expect(right.index).toBe(3);
+    expect(right.index).toBe(4);
     expect(right.offset).toBeGreaterThan(max);
     expect(right.offset).toBeLessThan(max + METRICS.tabWidth);
   });
@@ -133,6 +165,27 @@ describe("hitTestNavStrip", () => {
     expect(hitTestNavStrip(40, { left: 0, width: 0 }, METRICS)).toEqual({ index: 0, offset: 0 });
     expect(hitTestNavStrip(40, RECT, { ...METRICS, tabWidth: 0 })).toEqual({ index: 0, offset: 0 });
     expect(hitTestNavStrip(Number.NaN, RECT, METRICS)).toEqual({ index: 0, offset: 0 });
+  });
+});
+
+describe("plus droplet morph", () => {
+  it("stays tab-sized on the side tabs and shrinks onto the plus", () => {
+    expect(navPlusMorph(0, METRICS)).toBe(0);
+    expect(navPlusMorph(70, METRICS)).toBe(0);
+    expect(navPlusMorph(139, METRICS)).toBe(1);
+    expect(navPlusMorph(208, METRICS)).toBe(0);
+    expect(navPlusMorph(278, METRICS)).toBe(0);
+    expect(navDropletRestScale(0, METRICS)).toEqual({ scaleX: 1, scaleY: 1 });
+    expect(navDropletRestScale(2, METRICS).scaleX).toBeCloseTo(56 / 70, 5);
+    expect(navDropletRestScale(2, METRICS).scaleY).toBeCloseTo(1, 5);
+    expect(navDropletRestScale(4, METRICS)).toEqual({ scaleX: 1, scaleY: 1 });
+  });
+
+  it("morphs continuously while the thumb glides onto plus", () => {
+    const mid = navDropletScaleAt((70 + 139) / 2, METRICS);
+    expect(mid.scaleX).toBeGreaterThan(56 / 70);
+    expect(mid.scaleX).toBeLessThan(1);
+    expect(navPlusMorph((70 + 139) / 2, METRICS)).toBeCloseTo(0.5, 5);
   });
 });
 
