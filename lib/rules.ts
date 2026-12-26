@@ -101,10 +101,6 @@ export function applyRuling(
   return { member: r.member, miss: true, streakLost: r.streakLost };
 }
 
-function capitalize(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
 export function clip(s: string, max: number): string {
   return s.trim().slice(0, max);
 }
@@ -119,17 +115,16 @@ const NO_SHOW_REPORTS = [
 ];
 
 const REJECTED_REPORTS = [
-  (n: string, reason: string, lost: number) =>
-    `${n} filed for ${reason} leave. The evidence did not hold. Folded on day ${lost}. Not ready for day ${lost + 1}.`,
-  (n: string, reason: string) =>
-    `${n} claimed ${reason}. The group reviewed the file and was not moved. The streak is gone.`,
+  (n: string, lost: number) =>
+    `${n} filed an excuse. The evidence did not hold. Folded on day ${lost}. Not ready for day ${lost + 1}.`,
+  (n: string) =>
+    `${n} filed an excuse. The group reviewed it and was not moved. The streak is gone.`,
 ];
 
 /** A pre-written report, so a card can always post. Never uses a pronoun. */
 export function cannedReport(input: {
   name: string;
   kind: "no_show" | "rejected";
-  reason?: ExcuseReason;
   streakLost: number;
   pick?: number;
 }): string {
@@ -137,20 +132,14 @@ export function cannedReport(input: {
   if (input.kind === "no_show") {
     return NO_SHOW_REPORTS[pick % NO_SHOW_REPORTS.length](input.name);
   }
-  return REJECTED_REPORTS[pick % REJECTED_REPORTS.length](
-    input.name,
-    input.reason ?? "sick",
-    input.streakLost,
-  );
+  return REJECTED_REPORTS[pick % REJECTED_REPORTS.length](input.name, input.streakLost);
 }
 
-/** The content of a Wall of Shame card. */
+/** The content of a Wall of Shame card. Every member can read it, so an excuse's reason and note never appear. */
 export function buildCard(input: {
   name: string;
   streakLost: number;
   kind: "no_show" | "rejected";
-  reason?: ExcuseReason;
-  note?: string;
   report?: string;
   pick?: number;
 }): WallCardData {
@@ -161,7 +150,6 @@ export function buildCard(input: {
     cannedReport({
       name,
       kind: input.kind,
-      reason: input.reason,
       streakLost: input.streakLost,
       pick: input.pick,
     });
@@ -170,8 +158,8 @@ export function buildCard(input: {
   }
   return {
     ...base,
-    excuse: capitalize(input.reason ?? "sick"),
-    evidence: clip(input.note ?? "", NOTE_MAX) || "None",
+    excuse: "Excuse rejected",
+    evidence: "Stays in the group",
     ruling: "Rejected",
     report,
   };

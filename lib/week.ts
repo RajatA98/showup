@@ -139,18 +139,17 @@ export interface WeekCheckin {
 
 export type WeekJudgment =
   | { missed: false }
-  | { missed: true; kind: "no_show" }
-  | { missed: true; kind: "rejected"; reason: "sick" | "injured"; note: string };
+  | { missed: true; kind: "no_show" | "rejected" };
 
 function covers(checkin: WeekCheckin | undefined): boolean {
   if (!checkin) return false;
   if (checkin.type === "gym" || checkin.type === "rest") return true;
-  return checkin.excuseStatus === "approved";
+  return checkin.excuseStatus !== "rejected";
 }
 
 /**
- * A day counts when it has a gym check-in, a rest day, or an approved excuse.
- * Pending and rejected excuses do not. Days before the member joined are ignored.
+ * A day counts when it has a gym check-in, a rest day, or an excuse that was not rejected.
+ * An excuse nobody ruled on by the time the week closes counts as approved. The day the member joined, and days before it, are ignored.
  * One miss in the week is a miss. A rejected excuse, when one of the missed days
  * has one, supplies the card. Otherwise the card is a no-show.
  */
@@ -159,26 +158,13 @@ export function judgeWeek(input: {
   memberSince: string;
   checkins: WeekCheckin[];
 }): WeekJudgment {
-  const required = input.days.filter((day) => day >= input.memberSince);
+  const required = input.days.filter((day) => day > input.memberSince);
   if (required.length === 0) return { missed: false };
   const byDay = new Map(input.checkins.map((checkin) => [checkin.day, checkin]));
   const gaps = required.filter((day) => !covers(byDay.get(day)));
   if (gaps.length === 0) return { missed: false };
-  const rejected = gaps
-    .map((day) => byDay.get(day))
-    .filter((checkin): checkin is WeekCheckin =>
-      !!checkin && checkin.type === "excuse" && checkin.excuseStatus === "rejected",
-    );
-  const last = rejected[rejected.length - 1];
-  if (last) {
-    return {
-      missed: true,
-      kind: "rejected",
-      reason: last.excuseReason === "injured" ? "injured" : "sick",
-      note: last.excuseNote ?? "",
-    };
-  }
-  return { missed: true, kind: "no_show" };
+  const rejected = gaps.some((day) => byDay.get(day)?.excuseStatus === "rejected");
+  return { missed: true, kind: rejected ? "rejected" : "no_show" };
 }
 
 /**

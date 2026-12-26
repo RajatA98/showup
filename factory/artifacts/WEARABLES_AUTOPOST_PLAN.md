@@ -3,7 +3,7 @@
 **Status:** Draft for discussion
 **Last Updated:** 2026-12-15
 
-Paste this into Claude to talk it through. Nothing here is built yet.
+Paste this into Claude to talk it through. Phase 1 was built on 2026-12-25; names and details differ, so see `HANDOFF.md`.
 
 ## Where connections live
 

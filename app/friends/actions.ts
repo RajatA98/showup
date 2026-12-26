@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { GROUP_NAME_MAX, makeInviteCode } from "@/lib/groups";
+import { GROUP_NAME_MAX, makeInviteCode, normalizeInviteCode } from "@/lib/groups";
 import { createAdminClient, getUser } from "@/lib/supabase/server";
 
 export type CreateGroupState = { error?: string };
@@ -41,4 +41,22 @@ export async function createGroup(_prev: CreateGroupState, formData: FormData): 
 
   revalidatePath("/friends", "layout");
   redirect(`/friends/${groupId}`);
+}
+
+/** Joins the group an invite code belongs to. Only runs when the person taps Join. */
+export async function joinGroup(formData: FormData): Promise<void> {
+  const code = normalizeInviteCode(String(formData.get("code") ?? ""));
+  const user = await getUser();
+  if (!user) redirect(code ? `/signup?next=/join/${code}` : "/signup");
+  if (!code) redirect("/friends");
+
+  const admin = createAdminClient();
+  const { data: group } = await admin.from("groups").select("id").eq("invite_code", code).maybeSingle<{ id: string }>();
+  if (!group) redirect(`/join/${code}`);
+  const { error } = await admin
+    .from("memberships")
+    .upsert({ group_id: group.id, user_id: user.id }, { onConflict: "group_id,user_id", ignoreDuplicates: true });
+  if (error) redirect(`/join/${code}?failed=1`);
+  revalidatePath("/friends", "layout");
+  redirect(`/friends/${group.id}`);
 }

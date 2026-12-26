@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { signOut } from "@/app/auth/actions";
 import ConnectedApps from "@/components/ConnectedApps";
+import TimezoneSync from "@/components/TimezoneSync";
+import WatchConnection from "@/components/WatchConnection";
 import DisplayNameForm from "@/components/DisplayNameForm";
 import AppShell from "@/components/ui/AppShell";
 import Avatar from "@/components/ui/Avatar";
@@ -35,10 +37,17 @@ export default async function SettingsPage() {
   const user = await getUser();
   if (!user) redirect("/login?next=/settings");
 
-  const displayName = await loadDisplayName(user.id, user.user_metadata?.display_name);
+  const admin = createAdminClient();
+  const [displayName, { data: watch }, { data: clock }] = await Promise.all([
+    loadDisplayName(user.id, user.user_metadata?.display_name),
+    admin.from("watch_connections").select("last_used_at").eq("user_id", user.id).maybeSingle(),
+    admin.from("profiles").select("timezone").eq("id", user.id).maybeSingle(),
+  ]);
 
   return (
     <AppShell active="settings" signedIn title="Settings">
+      {/* A watch workout is placed on the member's own day, so the zone must be known before one arrives. */}
+      <TimezoneSync stored={clock?.timezone ?? null} />
       <div className="space-y-8">
         <section aria-labelledby="account-heading" className="space-y-3">
           <h2 id="account-heading" className="text-lg font-semibold tracking-tight">
@@ -67,10 +76,15 @@ export default async function SettingsPage() {
               Connected apps
             </h2>
             <p className="mt-1 text-sm text-mute">
-              Workouts from a watch or phone can post here later.
+              Finished workouts check you in without a photo. Your groups see the activity and its length.
             </p>
           </div>
-          <ConnectedApps apps={CONNECTED_APPS} />
+          <ConnectedApps
+            apps={CONNECTED_APPS}
+            actions={{
+              "apple-health": <WatchConnection connected={Boolean(watch)} received={Boolean(watch?.last_used_at)} />,
+            }}
+          />
         </section>
       </div>
     </AppShell>

@@ -5,6 +5,8 @@ import { XIcon } from "@phosphor-icons/react";
 
 interface ExcusePanelProps {
   name: string;
+  /** The day it covers, when that is not today. */
+  day?: string;
   reason: "sick" | "injured";
   note: string;
   photoUrl?: string;
@@ -18,6 +20,7 @@ const REASON_TEXT = { sick: "Sick", injured: "Injured" } as const;
 
 export default function ExcusePanel({
   name,
+  day,
   reason,
   note,
   photoUrl,
@@ -55,6 +58,7 @@ export default function ExcusePanel({
           <dt className="sr-only">Reason</dt>
           <dd>
             <span className="chip">{REASON_TEXT[reason]}</span>
+            {day ? <span className="ml-2 text-sm text-mute">For {day}</span> : null}
           </dd>
           <dt className="sr-only">Note</dt>
           <dd className="mt-2 break-words text-[0.9375rem] leading-snug">{note}</dd>

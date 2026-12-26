@@ -2,7 +2,7 @@
  * Fitness connections shown on Settings.
  * A later connect flow can branch on `id` and `status` without reshaping this list.
  */
-export type ConnectionStatus = "coming-soon";
+export type ConnectionStatus = "available" | "through-apple-health" | "coming-soon";
 
 export type ConnectedAppIcon = "apple" | "health-connect" | "garmin";
 
@@ -20,7 +20,7 @@ export const CONNECTED_APPS: readonly ConnectedApp[] = [
     name: "Apple Health",
     description: "Apple Watch workouts via iOS Shortcuts.",
     icon: "apple",
-    status: "coming-soon",
+    status: "available",
   },
   {
     id: "health-connect",
@@ -32,13 +32,15 @@ export const CONNECTED_APPS: readonly ConnectedApp[] = [
   {
     id: "garmin",
     name: "Garmin",
-    description: "Activities from a Garmin watch.",
+    description: "On iPhone, Garmin Connect copies workouts to Apple Health. Connect that above.",
     icon: "garmin",
-    status: "coming-soon",
+    status: "through-apple-health",
   },
 ];
 
 const STATUS_LABELS: Record<ConnectionStatus, string> = {
+  available: "Available",
+  "through-apple-health": "Through Apple Health",
   "coming-soon": "Coming soon",
 };
 

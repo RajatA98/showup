@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { WarningOctagonIcon } from "@phosphor-icons/react";
 import { hideCard } from "@/app/board/actions";
 import WallCard from "@/components/WallCard";
-import { createClient } from "@/lib/supabase/client";
+import { createClient, subscribeAsMember } from "@/lib/supabase/client";
 import { isVisibleMemberCard } from "@/lib/wall";
 
 export interface WallRow {
@@ -80,12 +80,9 @@ export default function WallFeed({
             if (old.id) setRows((prev) => prev.filter((r) => r.id !== old.id));
           }
         },
-      )
-      .subscribe();
+      );
 
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return subscribeAsMember(channel, supabase);
   }, []);
 
   if (rows.length === 0) {
@@ -96,7 +93,7 @@ export default function WallFeed({
         </span>
         <h2 className="mt-4 text-lg font-semibold">No one is on the wall.</h2>
         <p className="mt-1 max-w-[20rem] text-[0.9375rem] text-mute">
-          Miss a day without a ruling and your name goes up here.
+          Miss a day, or have an excuse rejected, and your name goes up here.
         </p>
       </section>
     );

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { parseDisplayName } from "@/lib/display-name";
+import { hashToken, makeToken } from "@/lib/tracked";
 import { createAdminClient, createClient, getUser } from "@/lib/supabase/server";
 
 export type DisplayNameState = {
@@ -43,4 +44,30 @@ export async function updateDisplayName(
   revalidatePath("/workouts");
   revalidatePath("/friends", "layout");
   return { saved: true };
+}
+
+export type ConnectWatchResult = { ok: true; token: string } | { ok: false };
+
+/** Makes a new key and returns it once. Only its hash is kept. An earlier key stops working. */
+export async function connectWatch(): Promise<ConnectWatchResult> {
+  const user = await getUser();
+  if (!user) redirect("/login?next=/settings");
+  const token = makeToken();
+  const { error } = await createAdminClient()
+    .from("watch_connections")
+    .upsert(
+      { user_id: user.id, token_hash: hashToken(token), created_at: new Date().toISOString(), last_used_at: null },
+      { onConflict: "user_id" },
+    );
+  // No revalidate here: the page would redraw while the key is still on screen.
+  return error ? { ok: false } : { ok: true, token };
+}
+
+export async function disconnectWatch(): Promise<{ ok: boolean }> {
+  const user = await getUser();
+  if (!user) redirect("/login?next=/settings");
+  const { error } = await createAdminClient().from("watch_connections").delete().eq("user_id", user.id);
+  if (error) return { ok: false };
+  revalidatePath("/settings");
+  return { ok: true };
 }

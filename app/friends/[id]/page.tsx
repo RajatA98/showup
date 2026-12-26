@@ -7,7 +7,9 @@ import Board, { type BoardCheckin, type BoardProfile } from "@/components/Board"
 import InviteLink from "@/components/InviteLink";
 import AppShell from "@/components/ui/AppShell";
 import { isMember, isUuid, memberIdsOf } from "@/lib/groups";
+import { boardFilter } from "@/lib/board";
 import { todayCentral } from "@/lib/rules";
+import { DEFAULT_TIME_ZONE, openWeekStart } from "@/lib/week";
 import { createClient, getUser } from "@/lib/supabase/server";
 
 export const metadata = { title: "Friends | Showup" };
@@ -15,7 +17,7 @@ export const metadata = { title: "Friends | Showup" };
 // Kept in step with the columns Board.tsx re-fetches. (Values exported from a client module
 // cannot be imported into a server component, so they are repeated here.)
 const PROFILE_COLUMNS = "id, display_name, streak, rest_used, week_start, on_wall, is_admin";
-const CHECKIN_COLUMNS = "id, user_id, type, photo_path, excuse_reason, excuse_note, excuse_status";
+const CHECKIN_COLUMNS = "id, user_id, day, type, source, caption, photo_path, excuse_reason, excuse_note, excuse_status";
 
 /** The site origin for the invite link, from the request host. Empty if it cannot be read. */
 async function requestOrigin(): Promise<string> {
@@ -53,6 +55,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
   if (!group) redirect("/friends");
 
   const today = todayCentral();
+  const weekStart = openWeekStart(new Date(), DEFAULT_TIME_ZONE);
   const [{ data: profiles }, { data: checkins }] = await Promise.all([
     supabase
       .from("profiles")
@@ -64,7 +67,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
     supabase
       .from("checkins")
       .select(CHECKIN_COLUMNS)
-      .eq("day", today)
+      .or(boardFilter(today, weekStart))
       .in("user_id", memberIds)
       .returns<BoardCheckin[]>(),
   ]);
@@ -94,6 +97,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
           groupId={group.id}
           userId={user.id}
           today={today}
+          weekStart={weekStart}
           initialProfiles={profiles ?? []}
           initialCheckins={checkins ?? []}
           initialPhotoUrls={photoUrls}
