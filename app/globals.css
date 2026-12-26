@@ -201,6 +201,8 @@ body {
       0 1px 2px rgb(12 12 14 / 0.1),
       0 12px 32px -8px rgb(12 12 14 / 0.3);
     pointer-events: auto;
+    touch-action: none;
+    user-select: none;
     transition: transform var(--motion-sheet) var(--ease-out);
   }
   /* The bar rises once, when the app opens. It stays mounted after that. */
@@ -222,6 +224,7 @@ body {
     font-size: 0.6875rem;
     font-weight: 500;
     transition: transform var(--motion-fast) var(--ease-out);
+    -webkit-user-drag: none;
   }
   .nav-tab[data-lit="true"] { color: var(--color-fg); font-weight: 650; }
 
@@ -237,7 +240,7 @@ body {
   .nav-tab[data-lit="true"] .nav-icon > svg:first-child { opacity: 0; }
   .nav-tab[data-lit="true"] .nav-icon > svg:last-child { opacity: 1; }
 
-  /* One pill, as wide as a tab, slides behind the lit one. It fades out for check-in. */
+  /* One glass droplet, as wide as a tab, slides behind the lit one. It fades out for check-in. */
   .nav-pill {
     /* Absolute, so it sits in the first column without pushing the tabs along. */
     position: absolute;
@@ -245,17 +248,41 @@ body {
     align-self: center;
     width: 100%;
     height: 3.5rem;
+    overflow: hidden;
     border-radius: 999px;
-    background: rgb(255 255 255 / 0.85);
-    box-shadow: 0 1px 3px rgb(12 12 14 / 0.12);
+    border: 1px solid rgb(255 255 255 / 0.72);
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / 0.78), rgb(255 255 255 / 0.42) 46%, rgb(255 255 255 / 0.62));
+    -webkit-backdrop-filter: blur(10px) saturate(1.7);
+    backdrop-filter: blur(10px) saturate(1.7);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.98),
+      inset 0 -1px 0 rgb(12 12 14 / 0.06),
+      0 1px 2px rgb(12 12 14 / 0.1),
+      0 10px 20px -12px rgb(12 12 14 / 0.35);
     opacity: 0;
-    transform: translateX(calc(200% + var(--plus-column) / 2 - 50%)) scale(0.9);
+    transform: translate3d(calc(200% + var(--plus-column) / 2 - 50%), 0, 0) scale(0.9);
+    transform-origin: 50% 50%;
     transition: transform var(--motion-base) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
+    will-change: transform, opacity;
   }
-  .nav-glass:has([data-slot="0"][data-lit="true"]) .nav-pill { opacity: 1; transform: translateX(0); }
-  .nav-glass:has([data-slot="1"][data-lit="true"]) .nav-pill { opacity: 1; transform: translateX(100%); }
-  .nav-glass:has([data-slot="2"][data-lit="true"]) .nav-pill { opacity: 1; transform: translateX(calc(200% + var(--plus-column))); }
-  .nav-glass:has([data-slot="3"][data-lit="true"]) .nav-pill { opacity: 1; transform: translateX(calc(300% + var(--plus-column))); }
+  /* Specular cap, so the pill reads as a lit glass droplet. */
+  .nav-pill::before {
+    content: "";
+    position: absolute;
+    inset: 1px 12% auto;
+    height: 46%;
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.9), rgb(255 255 255 / 0));
+    pointer-events: none;
+  }
+  .nav-glass:not([data-driven="true"]):has([data-slot="0"][data-lit="true"]) .nav-pill { opacity: 1; transform: translate3d(0, 0, 0); }
+  .nav-glass:not([data-driven="true"]):has([data-slot="1"][data-lit="true"]) .nav-pill { opacity: 1; transform: translate3d(100%, 0, 0); }
+  .nav-glass:not([data-driven="true"]):has([data-slot="2"][data-lit="true"]) .nav-pill { opacity: 1; transform: translate3d(calc(200% + var(--plus-column)), 0, 0); }
+  .nav-glass:not([data-driven="true"]):has([data-slot="3"][data-lit="true"]) .nav-pill { opacity: 1; transform: translate3d(calc(300% + var(--plus-column)), 0, 0); }
+  .nav-glass[data-driven="true"] .nav-pill { transition: opacity var(--motion-fast) var(--ease-out); }
+  .nav-glass[data-driven="true"][data-show-pill="true"] .nav-pill { opacity: 1; }
+  .nav-glass[data-scrubbing="true"] .nav-tab:active { transform: none; }
 
   .nav-plus {
     position: relative;
@@ -270,6 +297,7 @@ body {
     background: var(--color-fg);
     color: var(--color-bg);
     box-shadow: 0 4px 12px -2px rgb(12 12 14 / 0.4);
+    touch-action: manipulation;
     transition: transform var(--motion-fast) var(--ease-out);
   }
   /* A quarter turn on check-in, and back on the way out. */
@@ -299,4 +327,5 @@ body {
 @media (prefers-reduced-transparency: reduce) {
   .nav-dock::before { display: none; }
   .nav-glass { background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none; border-color: var(--color-line); }
+  .nav-pill { background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
