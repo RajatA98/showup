@@ -122,10 +122,14 @@ export default function TabBar() {
   const layoutRef = useRef<GlassLayout | null>(null);
   const reduceMotion = useRef(false);
   const suppressClick = useRef(false);
+  const suppressTimer = useRef(0);
   const frame = useRef(0);
   const placed = useRef(false);
   const tickRef = useRef<(now: number, last: number) => void>(() => {});
   const endDragRef = useRef<(navigate: boolean) => void>(() => {});
+  const syncLayoutRef = useRef<() => void>(() => {});
+  const restOnRef = useRef<(tab: TabKey | null, lift?: boolean) => void>(() => {});
+  const litTabRef = useRef<TabKey | null>(current);
   const pose = useRef({
     x: { x: 0, v: 0 } as Spring,
     scaleX: { x: 1, v: 0 } as Spring,
@@ -150,6 +154,24 @@ export default function TabBar() {
 
   const lit = preview ?? tapped ?? current;
   const showPill = lit !== "checkin" || scrubbing;
+  const barVisible = current !== null;
+
+  const clearSuppressClick = () => {
+    if (suppressTimer.current) {
+      window.clearTimeout(suppressTimer.current);
+      suppressTimer.current = 0;
+    }
+    suppressClick.current = false;
+  };
+
+  const armSuppressClick = () => {
+    suppressClick.current = true;
+    if (suppressTimer.current) window.clearTimeout(suppressTimer.current);
+    suppressTimer.current = window.setTimeout(() => {
+      suppressClick.current = false;
+      suppressTimer.current = 0;
+    }, 0);
+  };
 
   const readReduceMotion = () =>
     typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -270,11 +292,17 @@ export default function TabBar() {
   useLayoutEffect(() => {
     currentRef.current = current;
     tickRef.current = tick;
+    syncLayoutRef.current = syncLayout;
+    restOnRef.current = restOn;
+    litTabRef.current = lit;
     reduceMotion.current = readReduceMotion();
     syncLayout();
   });
 
+  // Bind observers to the bar itself. Preview/tapped changes must not tear
+  // these down, or a mid-scrub rAF loop would freeze when the thumb crosses a tab.
   useEffect(() => {
+    if (!barVisible) return;
     const glass = glassRef.current;
     if (!glass) return;
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -282,20 +310,25 @@ export default function TabBar() {
       reduceMotion.current = media.matches;
       if (media.matches) {
         stopLoop();
-        restOn(preview ?? tapped ?? current);
+        restOnRef.current(litTabRef.current);
       }
     };
+    const onResize = () => syncLayoutRef.current();
     media.addEventListener("change", onMotion);
-    const observer = new ResizeObserver(() => syncLayout());
+    const observer = new ResizeObserver(onResize);
     observer.observe(glass);
-    window.addEventListener("resize", syncLayout);
+    window.addEventListener("resize", onResize);
     return () => {
       media.removeEventListener("change", onMotion);
       observer.disconnect();
-      window.removeEventListener("resize", syncLayout);
+      window.removeEventListener("resize", onResize);
       stopLoop();
+      if (suppressTimer.current) {
+        window.clearTimeout(suppressTimer.current);
+        suppressTimer.current = 0;
+      }
     };
-  }, [current, preview, restOn, syncLayout, tapped]);
+  }, [barVisible]);
 
   useEffect(() => {
     if (!scrubbing) restOn(tapped ?? current);
@@ -322,23 +355,32 @@ export default function TabBar() {
     pose.current.pressed = false;
     setScrubbing(false);
 
-    if (moved) {
-      suppressClick.current = true;
+    if (moved && navigate) {
+      armSuppressClick();
       const key = navKeyForSlot(index);
       setPreview(null);
       setTapped(key);
       restOn(key);
-      if (navigate && currentRef.current !== key) router.push(navHrefForSlot(index));
-    } else if (navigate) {
+      if (currentRef.current !== key) router.push(navHrefForSlot(index));
+    } else if (!moved && navigate) {
       const key = navKeyForSlot(index);
-      suppressClick.current = true;
+      armSuppressClick();
       setPreview(null);
       setTapped(key);
       restOn(key);
       if (currentRef.current !== key) router.push(navHrefForSlot(index));
     } else {
+      if (moved) armSuppressClick();
       setPreview(null);
-      restOn(tapped ?? current);
+      const tab = tapped ?? currentRef.current;
+      if (slotOf(tab) !== null) restOn(tab);
+      else {
+        pose.current.targetScaleX = 1;
+        pose.current.targetScaleY = 1;
+        pose.current.targetLift = 0;
+        if (reduceMotion.current) snapTo(pose.current.x.x);
+        else startLoop();
+      }
     }
   };
 
@@ -347,11 +389,10 @@ export default function TabBar() {
   });
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    // Reset first so a stale scrub flag cannot swallow a later modifier or middle click.
+    clearSuppressClick();
     if (event.button !== 0) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    // A new press is a new gesture. A previous scrub must not eat this click,
-    // including the first tap on +, which never starts a scrub of its own.
-    suppressClick.current = false;
     if ((event.target as Element).closest(".nav-plus")) return;
     const glass = glassRef.current;
     if (!glass) return;
@@ -502,7 +543,7 @@ export default function TabBar() {
           if (!suppressClick.current) return;
           event.preventDefault();
           event.stopPropagation();
-          suppressClick.current = false;
+          clearSuppressClick();
         }}
       >
         {LEFT.map(renderTab)}
