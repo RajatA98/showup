@@ -32,6 +32,16 @@
   --font-type: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Motion tokens. The rules for using them are in DESIGN.md. */
+:root {
+  --motion-instant: 100ms;
+  --motion-fast: 180ms;
+  --motion-base: 260ms;
+  --motion-sheet: 360ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
 /*
   Dark scope. Put class "on-dark" on an element and every token inside it flips.
   Used for the top band and for Wall of Shame cards, the only dark surfaces.
@@ -146,6 +156,134 @@ body {
   .chip-shame { background: var(--color-shame-soft); color: var(--color-shame); }
   .chip-ok { background: var(--color-ok-soft); color: var(--color-ok); }
 
+  /*
+    Floating glass navigation. The dock lets taps through beside the bar.
+    The fill is a cool grey, not white, so the glass still shows on white pages.
+    At 76% it keeps the labels above 4.5:1 with a dark card or photo behind them.
+  */
+  .nav-dock {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 30;
+    display: flex;
+    justify-content: center;
+    padding: 0 0.75rem max(0.75rem, calc(env(safe-area-inset-bottom) - 0.375rem));
+    pointer-events: none;
+  }
+  /* Content softens as it nears the bar, so the blur reads on white too. */
+  .nav-dock::before {
+    content: "";
+    position: absolute;
+    inset: -1.75rem 0 0;
+    background: linear-gradient(to top, rgb(228 228 233 / 0.85), rgb(228 228 233 / 0));
+    -webkit-backdrop-filter: blur(5px);
+    backdrop-filter: blur(5px);
+    -webkit-mask-image: linear-gradient(to top, #000 45%, transparent);
+    mask-image: linear-gradient(to top, #000 45%, transparent);
+  }
+  .nav-glass {
+    --plus-column: 4.25rem;
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr var(--plus-column) 1fr 1fr;
+    align-items: center;
+    width: 100%;
+    max-width: 26rem;
+    height: 4.25rem;
+    padding: 0 0.375rem;
+    border-radius: 999px;
+    border: 1px solid rgb(12 12 14 / 0.09);
+    background: rgb(236 236 240 / 0.76);
+    -webkit-backdrop-filter: blur(16px) saturate(1.8);
+    backdrop-filter: blur(16px) saturate(1.8);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.95),
+      0 1px 2px rgb(12 12 14 / 0.1),
+      0 12px 32px -8px rgb(12 12 14 / 0.3);
+    pointer-events: auto;
+    transition: transform var(--motion-sheet) var(--ease-out);
+  }
+  /* The bar rises once, when the app opens. It stays mounted after that. */
+  @starting-style {
+    .nav-glass { transform: translateY(1.5rem); }
+  }
+  .nav-tab {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1875rem;
+    min-width: 0;
+    height: 3.5rem;
+    border-radius: 999px;
+    color: #3a3a40;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    transition: transform var(--motion-fast) var(--ease-out);
+  }
+  .nav-tab[data-lit="true"] { color: var(--color-fg); font-weight: 650; }
+
+  /* Outline and filled icons are stacked, so the fill fades in as the pill arrives. */
+  .nav-icon {
+    position: relative;
+    display: block;
+    transition: transform var(--motion-base) var(--ease-out);
+  }
+  .nav-icon > svg { display: block; transition: opacity var(--motion-fast) var(--ease-out); }
+  .nav-icon > svg:last-child { position: absolute; inset: 0; opacity: 0; }
+  .nav-tab[data-lit="true"] .nav-icon { transform: translateY(-1px) scale(1.1); }
+  .nav-tab[data-lit="true"] .nav-icon > svg:first-child { opacity: 0; }
+  .nav-tab[data-lit="true"] .nav-icon > svg:last-child { opacity: 1; }
+
+  /* One pill, as wide as a tab, slides behind the lit one. It fades out for check-in. */
+  .nav-pill {
+    /* Absolute, so it sits in the first column without pushing the tabs along. */
+    position: absolute;
+    grid-area: 1 / 1 / 2 / 2;
+    align-self: center;
+    width: 100%;
+    height: 3.5rem;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.85);
+    box-shadow: 0 1px 3px rgb(12 12 14 / 0.12);
+    opacity: 0;
+    transform: translateX(calc(200% + var(--plus-column) / 2 - 50%)) scale(0.9);
+    transition: transform var(--motion-base) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
+  }
+  .nav-glass:has([data-slot="0"][data-lit="true"]) .nav-pill { opacity: 1; transform: translateX(0); }
+  .nav-glass:has([data-slot="1"][data-lit="true"]) .nav-pill { opacity: 1; transform: translateX(100%); }
+  .nav-glass:has([data-slot="2"][data-lit="true"]) .nav-pill { opacity: 1; transform: translateX(calc(200% + var(--plus-column))); }
+  .nav-glass:has([data-slot="3"][data-lit="true"]) .nav-pill { opacity: 1; transform: translateX(calc(300% + var(--plus-column))); }
+
+  .nav-plus {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    justify-self: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 999px;
+    background: var(--color-fg);
+    color: var(--color-bg);
+    box-shadow: 0 4px 12px -2px rgb(12 12 14 / 0.4);
+    transition: transform var(--motion-fast) var(--ease-out);
+  }
+  /* A quarter turn on check-in, and back on the way out. */
+  .nav-plus > svg { transition: transform var(--motion-base) var(--ease-out); }
+  .nav-plus[data-lit="true"] > svg { transform: rotate(90deg); }
+
+  .nav-tab:active, .nav-plus:active { transform: scale(0.94); transition-duration: var(--motion-instant); }
+  @media (hover: hover) and (pointer: fine) {
+    .nav-tab:not([data-lit="true"]):hover .nav-icon { transform: translateY(-2px); }
+    .nav-plus:not(:active):hover { transform: scale(1.05); }
+  }
+  /* Room for the last item to scroll clear of the bar. */
+  .nav-clear { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
+
   /* Numbers in stats use tabular figures so they line up. */
   .num { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 
@@ -156,4 +294,9 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .nav-dock::before { display: none; }
+  .nav-glass { background: var(--color-surface); -webkit-backdrop-filter: none; backdrop-filter: none; border-color: var(--color-line); }
 }
